@@ -89,9 +89,13 @@ Vérifications : `npm test` (règles), `npm run typecheck`, `npm run lint`, `nod
 
 ## Mettre en ligne sur Render
 
-1. Dans Render : **New › Blueprint**, choisir ce dépôt. `render.yaml` crée l'application, la base et la tâche quotidienne.
-2. Render demande quatre valeurs : `NEXTAUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (ID client OAuth du projet Google Cloud de BMS, avec l'URI de redirection `<NEXTAUTH_URL>/api/auth/callback/google`) et `ADMIN_EMAILS`.
-3. Se connecter avec Google, puis lancer la reprise dans **Réglages › Reprise Factorial**.
+L'outil est servi sur `https://team.bms-inter.com` et n'a pas de base à lui : il utilise l'instance PostgreSQL de BMS Talent, dans une base séparée `bms_team`, créée toute seule au premier démarrage.
+
+1. Dans le client OAuth Google de BMS Talent, ajouter l'URI de redirection `https://team.bms-inter.com/api/auth/callback/google`.
+2. Dans Render : **New › Blueprint**, choisir ce dépôt. `render.yaml` crée l'application (plan gratuit).
+3. Render demande quatre valeurs : `DATABASE_URL` (adresse interne de la base de Talent, avec `bms_team` comme nom de base à la fin), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (ceux de Talent) et `ADMIN_EMAILS`.
+4. Dans la console Google Admin : un CNAME `team` vers l'adresse `onrender.com` du service, comme pour Talent.
+5. Se connecter avec Google, puis lancer la reprise dans **Réglages › Reprise Factorial**.
 
 ## À venir
 

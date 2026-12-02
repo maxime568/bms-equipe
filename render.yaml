@@ -1,26 +1,32 @@
-# Déploiement sur Render : une application web et une base PostgreSQL, en Europe (Francfort).
-# Même montage que BMS Talent. Voir « Mettre en ligne » dans le README.
+# Déploiement sur Render : une application web, en Europe (Francfort), à l'adresse https://team.bms-inter.com.
+# Pas de base à elle : elle utilise l'instance PostgreSQL de BMS Talent, dans une base séparée nommée bms_team.
+# Voir « Mettre en ligne » dans le README.
 services:
   - type: web
     name: bms-team
     runtime: node
+    # Même région que la base de BMS Talent, indispensable pour s'y connecter par le réseau privé de Render.
     region: frankfurt
-    plan: 0.5c-512mb
+    # Gratuit pour commencer : mise en veille après 15 minutes sans visite (première ouverture en 30 secondes environ).
+    # Passer à « starter » si la mise en veille gêne.
+    plan: free
     # À remplacer par `main` une fois cette branche fusionnée.
     branch: claude/nice-rubin-1wulzs
     autoDeployTrigger: commit
     buildCommand: npm ci --include=dev && npm run build
-    # Avant chaque mise en ligne : mise à jour des tables, puis réglages par défaut s'ils manquent.
-    preDeployCommand: npx prisma migrate deploy && npm run seed
-    startCommand: npm start
+    # Au démarrage : création de la base bms_team si elle manque, mise à jour des tables, réglages par défaut.
+    # (Le plan gratuit n'a pas de commande « avant mise en ligne ».)
+    startCommand: npx prisma migrate deploy && npm run seed && npm start
     healthCheckPath: /api/health
+    domains:
+      - team.bms-inter.com
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Adresse INTERNE de la base de BMS Talent (Render › base de Talent › Connect › Internal Database URL),
+      # en remplaçant le nom de base à la fin, après la dernière barre, par bms_team.
       - key: DATABASE_URL
-        fromDatabase:
-          name: bms-team-db
-          property: connectionString
+        sync: false
       - key: NEXTAUTH_SECRET
         generateValue: true
       # Clé de chiffrement des documents (contrats, certificats). À ne jamais changer une fois des documents déposés.
@@ -31,12 +37,12 @@ services:
       - key: MAIL_FROM
         value: BMS Team <rh@bms-inter.com>
 
-      # --- À renseigner à la création du service (Render les demande) :
-      # Adresse publique de l'outil, sans barre finale (ex. https://bms-team.onrender.com).
       - key: NEXTAUTH_URL
-        sync: false
-      # Connexion Google : ID client OAuth du projet Google Cloud de BMS.
-      # URI de redirection à y déclarer : <NEXTAUTH_URL>/api/auth/callback/google
+        value: https://team.bms-inter.com
+
+      # --- À renseigner à la création du service (Render les demande), en plus de DATABASE_URL :
+      # Connexion Google : le client OAuth de BMS Talent, mêmes ID et secret.
+      # URI de redirection à y ajouter : https://team.bms-inter.com/api/auth/callback/google
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
@@ -55,12 +61,3 @@ services:
       # Plus tard, pour l'envoi des e-mails (inactif tant qu'il n'est pas coché dans Réglages) :
       #   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
 
-databases:
-  - name: bms-team-db
-    databaseName: bms_team
-    user: bms_team
-    region: frankfurt
-    plan: 0.1c-256mb
-    postgresMajorVersion: "16"
-    # Aucun accès à la base depuis Internet : seule l'application, sur le réseau privé de Render, s'y connecte.
-    ipAllowList: []
