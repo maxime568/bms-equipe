@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { BulkUpload } from "@/components/BulkUpload";
+import { PendingDocuments } from "@/components/PendingDocuments";
 import { CountUp } from "@/components/Gauge";
 import { Avatar, PageHeader, StatusBadge, Tabs, TypeChip, fr } from "@/components/ui";
 import { saveEmployee } from "@/app/actions";
@@ -318,17 +319,19 @@ async function EmployeesView({ q }: { q: string }) {
 }
 
 async function DocumentsView() {
-  const [people, counts] = await Promise.all([
+  const [people, counts, pending] = await Promise.all([
     db.user.findMany({ where: { NOT: { email: { endsWith: "@demo.local" }, active: false } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.document.groupBy({ by: ["kind"], _count: true }),
+    db.document.groupBy({ by: ["kind"], where: { published: true }, _count: true }),
+    db.document.findMany({ where: { published: false }, orderBy: [{ user: { name: "asc" } }, { createdAt: "asc" }], select: { id: true, kind: true, title: true, filename: true, userId: true, user: { select: { name: true } } } }),
   ]);
   const n = (kind: string) => counts.find((c) => c.kind === kind)?._count ?? 0;
   return (
     <>
       <p className="rise mb-4 text-sm text-muted">
-        Déjà dans l'outil : {n("CONTRAT")} contrats, {n("AVENANT")} avenants, {n("AUTRE")} autres documents, {n("JUSTIFICATIF")} justificatifs.
+        Visibles par les salariés : {n("CONTRAT")} contrats, {n("AVENANT")} avenants, {n("AUTRE")} autres documents, {n("JUSTIFICATIF")} justificatifs.
       </p>
       <BulkUpload people={people} />
+      <PendingDocuments documents={pending.map((d) => ({ id: d.id, kind: d.kind, label: d.title || d.filename, userId: d.userId, owner: d.user.name }))} people={people} />
     </>
   );
 }

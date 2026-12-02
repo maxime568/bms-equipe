@@ -13,7 +13,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!user) return new Response("Non autorisé", { status: 401 });
   const { id } = await params;
   const doc = await db.document.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
-  if (!doc || (doc.userId !== user.id && !isHR(user))) return new Response("Introuvable", { status: 404 });
+  // Un document déposé en lot et pas encore vérifié par la RH n'est pas visible de son propriétaire supposé.
+  if (!doc || (!isHR(user) && (doc.userId !== user.id || !doc.published))) return new Response("Introuvable", { status: 404 });
   if (doc.userId !== user.id) await audit(user.email, "Document consulté", `${doc.user.email} · ${doc.kind} · ${doc.filename}`);
   const inline = doc.mimeType === "application/pdf" || doc.mimeType.startsWith("image/");
   return new Response(decrypt(doc.data), {

@@ -1,0 +1,14 @@
+# Base de données pour un essai en local (scripts/essai-local.sh). Les données restent sur l'ordinateur.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: team
+      POSTGRES_PASSWORD: team
+      POSTGRES_DB: team
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - bms-team-essai:/var/lib/postgresql/data
+volumes:
+  bms-team-essai:

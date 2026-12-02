@@ -200,6 +200,8 @@ model Document {
   mimeType     String
   size         Int
   data         Bytes
+  /// Faux : déposé en lot et pas encore vérifié par la RH. Le salarié ne le voit pas.
+  published    Boolean       @default(true)
   uploadedById String?
   uploadedBy   User?         @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt    DateTime      @default(now())

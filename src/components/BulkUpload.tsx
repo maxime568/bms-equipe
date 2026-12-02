@@ -18,14 +18,14 @@ const plain = (s: string) =>
     .replace(/[^a-z]+/g, " ")
     .trim();
 
-/** Retrouve le salarié dont le prénom et le nom figurent dans le nom du fichier. Rien si le doute subsiste. */
+/**
+ * Retrouve le salarié dont le prénom ET le nom figurent en entier dans le nom du fichier.
+ * Au moindre doute (nom partiel, deux salariés possibles), rien n'est proposé : la RH choisit.
+ */
 function guess(filename: string, people: { id: string; tokens: string[] }[]) {
   const words = new Set(plain(filename.replace(/\.[a-z0-9]+$/i, "")).split(" "));
-  const scored = people.map((p) => ({ id: p.id, hits: p.tokens.filter((t) => words.has(t)).length, all: p.tokens.every((t) => words.has(t)) })).filter((p) => p.hits >= 2);
-  const complete = scored.filter((p) => p.all);
-  if (complete.length === 1) return complete[0].id;
-  scored.sort((a, b) => b.hits - a.hits);
-  return scored.length && (scored.length === 1 || scored[0].hits > scored[1].hits) ? scored[0].id : "";
+  const complete = people.filter((p) => p.tokens.length >= 2 && p.tokens.every((t) => words.has(t)));
+  return complete.length === 1 ? complete[0].id : "";
 }
 
 const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.test(filename) ? "AVENANT" : /contra[ct]|coe|employment/i.test(filename) ? "CONTRAT" : "AUTRE");
@@ -36,9 +36,10 @@ const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.tes
  * la RH vérifie et corrige avant d'envoyer. Les fichiers sont chiffrés à l'arrivée.
  */
 export function BulkUpload({ people }: { people: Person[] }) {
-  const index = useMemo(() => people.map((p) => ({ id: p.id, tokens: plain(p.name).split(" ").filter((t) => t.length >= 3) })), [people]);
+  const index = useMemo(() => people.map((p) => ({ id: p.id, tokens: plain(p.name).split(" ").filter((t) => t.length >= 2) })), [people]);
   const [rows, setRows] = useState<Row[]>([]);
   const [running, setRunning] = useState(false);
+  const [checked, setChecked] = useState(false);
   const router = useRouter();
   const patch = (i: number, change: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...change } : r)));
   const add = (files: FileList | null) => files && setRows((list) => [...list, ...[...files].map((file) => ({ file, userId: guess(file.name, index), kind: guessKind(file.name), state: "todo" as const }))]);
@@ -59,6 +60,8 @@ export function BulkUpload({ people }: { people: Person[] }) {
       form.set("kind", row.kind);
       form.set("title", row.file.name.replace(/\.[a-z0-9]+$/i, ""));
       form.set("file", row.file);
+      // Mis en attente : le salarié ne le verra qu'une fois vérifié par la RH.
+      form.set("hold", "1");
       try {
         const result = await uploadDocument(form);
         patch(i, result.ok ? { state: "done" } : { state: "error", error: result.error });
@@ -79,7 +82,7 @@ export function BulkUpload({ people }: { people: Person[] }) {
     <section className="card rise p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
       <h2 className="h2 mb-1">Déposer plusieurs documents</h2>
       <p className="mb-4 max-w-3xl text-sm text-muted">
-        Choisis tous les fichiers d'un coup (par exemple un lot de 100 contrats téléchargés de Factorial). L'outil rattache chaque fichier au salarié dont le nom est dans le nom du fichier. Vérifie, corrige si besoin, puis envoie.
+        Choisis tous les fichiers d'un coup (par exemple un lot de 100 contrats téléchargés de Factorial). L'outil ne propose un salarié que si son prénom et son nom figurent en entier dans le nom du fichier, et qu'un seul salarié correspond. Dans tous les autres cas, c'est toi qui choisis.
       </p>
       <label
         className="flex cursor-pointer flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-line bg-page px-6 py-10 text-center transition-colors hover:border-brand hover:bg-brand-soft"
@@ -108,11 +111,17 @@ export function BulkUpload({ people }: { people: Person[] }) {
               <button type="button" className="btn-secondary btn-sm" disabled={running} onClick={() => setRows([])}>
                 Vider la liste
               </button>
-              <button type="button" className="btn-primary" disabled={running || ready.length === 0} onClick={send}>
+              <button type="button" className="btn-primary" disabled={running || ready.length === 0 || !checked} onClick={send}>
                 {running ? "Envoi en cours…" : `Envoyer ${ready.length} document${ready.length > 1 ? "s" : ""}`}
               </button>
             </div>
           </div>
+          <label className="mb-3 flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
+            <span>
+              <b>J'ai relu la colonne « Salarié » de chaque ligne.</b> Les documents envoyés restent invisibles pour les salariés tant qu'ils ne sont pas validés un par un (ou en bloc) dans la liste « À vérifier » ci-dessous.
+            </span>
+          </label>
           {running && (
             <div className="mb-3 h-2 overflow-hidden rounded-full bg-brand-soft">
               <div className="h-full rounded-full bg-lagoon transition-all duration-300" style={{ width: `${(done / Math.max(1, done + ready.length)) * 100}%` }} />

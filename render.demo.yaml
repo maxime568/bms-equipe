@@ -1,0 +1,43 @@
+# Version d'essai GRATUITE de BMS Team, avec des salariés fictifs uniquement.
+# Dans Render : New › Blueprint, puis indiquer « render.demo.yaml » comme chemin du Blueprint.
+# Elle ne doit jamais recevoir de vraies données : la base gratuite est effacée par Render au bout de 30 jours.
+# Le service gratuit se met en veille après 15 minutes : la première ouverture prend environ 30 secondes.
+services:
+  - type: web
+    name: bms-team-essai
+    runtime: node
+    region: frankfurt
+    plan: free
+    branch: claude/nice-rubin-1wulzs
+    autoDeployTrigger: commit
+    buildCommand: npm ci --include=dev && npm run build
+    # Au démarrage : tables, réglages par défaut et entreprise fictive si la base est vide.
+    startCommand: npx prisma migrate deploy && npm run seed && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bms-team-essai-db
+          property: connectionString
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+      - key: DOCUMENTS_KEY
+        generateValue: true
+      - key: SEED_DEMO_ON_EMPTY
+        value: "true"
+      - key: DEV_LOGIN
+        value: "true"
+      # Mot de passe partagé pour entrer dans l'essai : à choisir à la création.
+      - key: DEMO_PASSWORD
+        sync: false
+
+databases:
+  - name: bms-team-essai-db
+    databaseName: bms_team_essai
+    user: bms_team_essai
+    region: frankfurt
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []

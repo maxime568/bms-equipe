@@ -10,7 +10,7 @@ const KIND: Record<DocKind, { label: string; emoji: string }> = {
   AUTRE: { label: "Document", emoji: "📎" },
 };
 
-type Doc = { id: string; kind: DocKind; title: string; filename: string; size: number; createdAt: Date };
+type Doc = { id: string; kind: DocKind; title: string; filename: string; size: number; createdAt: Date; published?: boolean };
 
 export function DocumentList({ documents, canDelete = false }: { documents: Doc[]; canDelete?: boolean }) {
   if (!documents.length) return <p className="py-4 text-sm text-muted">Aucun document pour l'instant.</p>;
@@ -22,7 +22,10 @@ export function DocumentList({ documents, canDelete = false }: { documents: Doc[
             {KIND[d.kind].emoji}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px] font-semibold">{d.title || d.filename}</div>
+            <div className="truncate text-[15px] font-semibold">
+              {d.title || d.filename}
+              {d.published === false && <span className="badge-amber ml-2 align-middle">À vérifier · invisible pour le salarié</span>}
+            </div>
             <div className="text-[13px] text-muted">
               {KIND[d.kind].label} · ajouté le {formatDate(d.createdAt)} · {Math.max(1, Math.round(d.size / 1024))} Ko
             </div>

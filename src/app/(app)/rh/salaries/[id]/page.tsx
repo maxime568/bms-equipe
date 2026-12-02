@@ -29,7 +29,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
     summaryFor(person, year, ctx.rules),
     db.leaveRequest.findMany({ where: { userId: id }, include: { type: true, approver: { select: { name: true } }, documents: { select: { id: true } } }, orderBy: { startDate: "desc" }, take: 40 }),
     db.credit.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.document.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, select: { id: true, kind: true, title: true, filename: true, size: true, createdAt: true } }),
+    db.document.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, select: { id: true, kind: true, title: true, filename: true, size: true, createdAt: true, published: true } }),
     db.user.findMany({ where: { active: true, id: { not: id } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.team.findMany({ orderBy: { name: "asc" } }),
     dialogData(id),

@@ -42,6 +42,7 @@ Elles sont dans `src/lib/rules.ts`, testées dans `src/lib/rules.test.ts`, et r�
   - le calendrier d'équipe montre « Absent·e » sans le motif à ceux qui n'ont pas le droit de le voir ;
   - seul un administrateur donne les droits RH ou administrateur, et modifie la fiche d'un administrateur ;
   - un valideur remplaçant doit être un manager ou la RH.
+- **Dépôt groupé** : un document déposé en lot reste invisible pour le salarié tant que la RH ne l'a pas vérifié ; l'outil ne propose un salarié que si son prénom et son nom figurent en entier dans le nom du fichier.
 - **Journal** : validations, ajustements, exports, reprises, fiches et espaces de salariés consultés par la RH, documents ouverts.
 - **Connexion** Google limitée au domaine BMS ; le compte doit exister et être actif (un départ coupe l'accès à la requête suivante). Session de 12 heures.
 - **Démonstration** : la connexion par mot de passe ne donne accès qu'aux comptes fictifs, et elle se ferme d'elle-même dès que la base contient de vrais salariés.
@@ -60,6 +61,18 @@ Dans **Réglages › Reprise Factorial**, un administrateur dépose le classeur 
 - les soldes de l'année : report, jours fériés travaillés, et un contrôle que le solde recalculé retombe sur celui de Factorial.
 
 La reprise peut être relancée pendant toute la période en parallèle : ce qui venait de Factorial est remplacé, ce qui a été saisi dans BMS Team n'est jamais touché. Les demandes encore en attente de validation dans Factorial ne sont pas dans l'export : elles arrivent à la reprise suivante, une fois validées.
+
+## Essayer chez soi avec les vraies données
+
+Avec Docker Desktop et Node 20 ou plus :
+
+```bash
+scripts/essai-local.sh "/chemin/vers/Factorial_export_complet.xlsx" "2026-12-02T16:24"
+```
+
+La base tourne sur l'ordinateur, le fichier Factorial n'est pas copié dans le dépôt, aucun e-mail ne part. Sur la page de connexion, un clic sur un nom permet d'entrer comme cette personne (en local seulement). Pour tout effacer : `docker compose down -v`.
+
+Un essai en ligne avec des salariés fictifs seulement est aussi possible, gratuitement : Blueprint Render avec `render.demo.yaml`.
 
 ## Lancer en local
 

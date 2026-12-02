@@ -307,7 +307,7 @@ export async function uploadDocument(form: FormData): Promise<Result> {
   const kind = (["CONTRAT", "AVENANT", "AUTRE"].includes(text(form, "kind")) ? text(form, "kind") : "AUTRE") as DocKind;
   // Un même fichier déposé deux fois (lot relancé) n'est rangé qu'une fois.
   if (await db.document.findFirst({ where: { userId: user.id, filename: file.name.slice(0, 200), size: file.size }, select: { id: true } })) return { ok: true, message: "Ce document était déjà rangé." };
-  await db.document.create({ data: { userId: user.id, kind, title: text(form, "title").slice(0, 120) || file.name, filename: file.name.slice(0, 200), mimeType: safeMimeType(file.name), size: file.size, data: encrypt(new Uint8Array(await file.arrayBuffer())), uploadedById: actor.id } });
+  await db.document.create({ data: { published: form.get("hold") !== "1", userId: user.id, kind, title: text(form, "title").slice(0, 120) || file.name, filename: file.name.slice(0, 200), mimeType: safeMimeType(file.name), size: file.size, data: encrypt(new Uint8Array(await file.arrayBuffer())), uploadedById: actor.id } });
   await audit(actor.email, "Document ajouté", `${user.email} · ${kind} · ${file.name}`);
   refresh();
   return { ok: true, message: "Document ajouté." };
@@ -321,6 +321,26 @@ export async function deleteDocument(id: string): Promise<Result> {
   await audit(actor.email, "Document supprimé", `${doc.user.email} · ${doc.filename}`);
   refresh();
   return { ok: true, message: "Document supprimé." };
+}
+
+/** Après vérification, la RH rend visibles au salarié les documents déposés en lot. Sans identifiant : tous. */
+export async function publishDocuments(id?: string): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const { count } = await db.document.updateMany({ where: { published: false, ...(id ? { id } : {}) }, data: { published: true } });
+  await audit(actor.email, "Documents rendus visibles", `${count} document(s)`);
+  refresh();
+  return { ok: true, message: count === 1 ? "Document visible par le salarié." : `${count} documents visibles par leurs salariés.` };
+}
+
+/** Corrige une erreur d'affectation : le document passe à un autre salarié, et reste à vérifier. */
+export async function moveDocument(id: string, userId: string): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const [doc, user] = await Promise.all([db.document.findUnique({ where: { id }, select: { filename: true, kind: true } }), db.user.findUnique({ where: { id: userId }, select: { email: true } })]);
+  if (!doc || !user || doc.kind === "JUSTIFICATIF") return fail("Document ou salarié introuvable.");
+  await db.document.update({ where: { id }, data: { userId, published: false } });
+  await audit(actor.email, "Document réaffecté", `${doc.filename} → ${user.email}`);
+  refresh();
+  return { ok: true, message: "Document déplacé. Il reste à vérifier." };
 }
 
 /* ---------------------------------------------------------------- Administration */

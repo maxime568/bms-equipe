@@ -16,7 +16,7 @@ export default async function ProfilePage() {
   const [manager, team, documents, ctx, reports] = await Promise.all([
     user.managerId ? db.user.findUnique({ where: { id: user.managerId }, select: { name: true, jobTitle: true } }) : null,
     user.teamId ? db.team.findUnique({ where: { id: user.teamId } }) : null,
-    db.document.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { id: true, kind: true, title: true, filename: true, size: true, createdAt: true } }),
+    db.document.findMany({ where: { userId: user.id, published: true }, orderBy: { createdAt: "desc" }, select: { id: true, kind: true, title: true, filename: true, size: true, createdAt: true } }),
     loadContext(),
     db.user.count({ where: { managerId: user.id, active: true } }),
   ]);
