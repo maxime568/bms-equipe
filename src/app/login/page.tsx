@@ -1,0 +1,42 @@
+import { redirect } from "next/navigation";
+import { DemoLogin, GoogleButton } from "@/components/SessionButtons";
+import { demoPasswordRequired, devLoginEnabled, getCurrentUser, googleEnabled } from "@/lib/auth";
+import { db } from "@/lib/db";
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (await getCurrentUser()) redirect("/");
+  const { error } = await searchParams;
+  const demoUsers = devLoginEnabled
+    ? await db.user.findMany({ where: { active: true, email: { endsWith: "@demo.local" } }, orderBy: [{ role: "asc" }, { name: "asc" }], take: 40, select: { email: true, name: true, jobTitle: true } })
+    : [];
+
+  return (
+    <main className="flex min-h-screen items-center justify-center gap-14 p-4">
+      <div className="rise hidden max-w-md lg:block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/equipe-bms.webp" alt="L'équipe BMS International, bras levés sur les marches" className="aspect-[4/3] w-full -rotate-2 rounded-3xl object-cover object-center shadow-xl" />
+        <p className="display mt-7 text-3xl leading-tight text-brand">Tes congés, ton équipe, tes documents. Au même endroit.</p>
+      </div>
+      <div className="card rise w-full max-w-sm p-8" style={{ "--i": 2 } as React.CSSProperties}>
+        <h1 className="flex items-center gap-2 text-4xl text-brand">
+          <span className="text-accent" aria-hidden="true">
+            ★
+          </span>
+          BMS Team
+        </h1>
+        <p className="mt-1 mb-6 text-sm text-muted">Connecte-toi avec ton compte BMS.</p>
+        {error && <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Connexion refusée. Utilise ton adresse @bms-inter.com, ou demande à la RH d'ajouter ton compte.</p>}
+        {googleEnabled && <GoogleButton />}
+        {devLoginEnabled && (
+          <div className={googleEnabled ? "mt-6 border-t border-line pt-5" : ""}>
+            <p className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Mode démo · comptes fictifs</p>
+            <div className="max-h-72 overflow-y-auto pr-1">
+              <DemoLogin passwordRequired={demoPasswordRequired} users={demoUsers.map((u) => ({ email: u.email, label: `${u.name} · ${u.jobTitle}` }))} />
+            </div>
+          </div>
+        )}
+        {!googleEnabled && !devLoginEnabled && <p className="text-sm text-muted">La connexion Google n'est pas encore configurée (voir le README).</p>}
+      </div>
+    </main>
+  );
+}

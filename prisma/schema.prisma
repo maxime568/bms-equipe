@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  RH
+  SALARIE
+}
+
+/// Règles de congés appliquées à la personne.
+enum Policy {
+  STANDARD
+  STAGIAIRE
+  DIRECTION
+}
+
+/// Compteur que le type d'absence fait bouger.
+enum Counter {
+  CONGES
+  TELETRAVAIL
+  MALADIE
+  AUCUN
+}
+
+enum RequestStatus {
+  EN_ATTENTE
+  APPROUVEE
+  REFUSEE
+  ANNULEE
+}
+
+enum DayPart {
+  JOURNEE
+  MATIN
+  APRES_MIDI
+}
+
+enum CreditKind {
+  FERIE_TRAVAILLE
+  AJUSTEMENT
+  REPORT
+}
+
+enum DocKind {
+  CONTRAT
+  AVENANT
+  JUSTIFICATIF
+  AUTRE
+}
+
+enum EmailStatus {
+  ENREGISTRE
+  ENVOYE
+  ERREUR
+}
+
+model User {
+  id         String    @id @default(cuid())
+  email      String    @unique
+  name       String
+  role       Role      @default(SALARIE)
+  active     Boolean   @default(true)
+  jobTitle   String    @default("")
+  policy     Policy    @default(STANDARD)
+  /// Date d'entrée et date de sortie : elles servent au prorata des congés et du télétravail.
+  startDate  DateTime? @db.Date
+  endDate    DateTime? @db.Date
+  /// Salaire de base jusqu'à 600 000 Rs par an : les congés non pris doivent être payés (Workers' Rights Act).
+  wraCovered Boolean   @default(false)
+  teamId     String?
+  team       Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  managerId  String?
+  manager    User?     @relation("Reports", fields: [managerId], references: [id], onDelete: SetNull)
+  reports    User[]    @relation("Reports")
+  createdAt  DateTime  @default(now())
+
+  requests   LeaveRequest[] @relation("RequestOwner")
+  toApprove  LeaveRequest[] @relation("RequestApprover")
+  decided    LeaveRequest[] @relation("RequestDecider")
+  credits    Credit[]       @relation("CreditOwner")
+  creditsIn  Credit[]       @relation("CreditApprover")
+  documents  Document[]     @relation("DocumentOwner")
+  uploads    Document[]     @relation("DocumentUploader")
+
+  @@index([managerId])
+  @@index([teamId])
+}
+
+model Team {
+  id    String @id @default(cuid())
+  name  String @unique
+  users User[]
+}
+
+model LeaveType {
+  id            String         @id @default(cuid())
+  code          String         @unique
+  name          String
+  color         String
+  counter       Counter        @default(AUCUN)
+  /// Faux : simple déclaration (arrêt maladie), le manager et la RH sont seulement prévenus.
+  needsApproval Boolean        @default(true)
+  /// Vrai : seule la RH peut le poser pour un salarié (congé parental).
+  rhOnly        Boolean        @default(false)
+  attachment    Boolean        @default(false)
+  active        Boolean        @default(true)
+  position      Int            @default(0)
+  requests      LeaveRequest[]
+}
+
+model LeaveRequest {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation("RequestOwner", fields: [userId], references: [id], onDelete: Cascade)
+  typeId       String
+  type         LeaveType     @relation(fields: [typeId], references: [id])
+  startDate    DateTime      @db.Date
+  endDate      DateTime      @db.Date
+  /// Demi-journée : uniquement pour une absence d'un seul jour.
+  part         DayPart       @default(JOURNEE)
+  /// Nombre de jours décomptés, figé à la demande.
+  days         Decimal       @db.Decimal(6, 1)
+  /// Part de ces jours qui tombe dans l'année de la date de début (le reste est sur l'année suivante).
+  daysFirstYear Decimal      @db.Decimal(6, 1)
+  comment      String        @default("")
+  status       RequestStatus @default(EN_ATTENTE)
+  approverId   String?
+  approver     User?         @relation("RequestApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  decidedById  String?
+  decidedBy    User?         @relation("RequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt    DateTime?
+  decisionNote String        @default("")
+  remindedAt   DateTime?
+  /// OUTIL ou FACTORIAL (historique repris).
+  source       String        @default("OUTIL")
+  createdAt    DateTime      @default(now())
+  documents    Document[]
+
+  @@index([userId, startDate])
+  @@index([approverId, status])
+  @@index([startDate, endDate])
+}
+
+/// Jours ajoutés ou retirés d'un compteur : jour férié travaillé, ajustement RH, report repris de Factorial.
+model Credit {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation("CreditOwner", fields: [userId], references: [id], onDelete: Cascade)
+  counter    Counter       @default(CONGES)
+  kind       CreditKind
+  year       Int
+  days       Decimal       @db.Decimal(6, 1)
+  reason     String        @default("")
+  workedDate DateTime?     @db.Date
+  status     RequestStatus @default(APPROUVEE)
+  approverId String?
+  approver   User?         @relation("CreditApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  decidedAt  DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@index([userId, year])
+  @@index([approverId, status])
+}
+
+model Holiday {
+  id   String   @id @default(cuid())
+  date DateTime @unique @db.Date
+  name String
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model Document {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation("DocumentOwner", fields: [userId], references: [id], onDelete: Cascade)
+  kind         DocKind
+  title        String        @default("")
+  requestId    String?
+  request      LeaveRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  filename     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  uploadedById String?
+  uploadedBy   User?         @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+
+  @@index([userId])
+  @@index([requestId])
+}
+
+/// Tous les messages préparés par l'outil. Ils ne partent réellement que si l'envoi est activé.
+model EmailLog {
+  id        String      @id @default(cuid())
+  to        String
+  subject   String
+  body      String
+  status    EmailStatus @default(ENREGISTRE)
+  error     String      @default("")
+  createdAt DateTime    @default(now())
+
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

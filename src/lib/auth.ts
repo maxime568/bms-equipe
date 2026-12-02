@@ -1,0 +1,116 @@
+import type { Role, User } from "@prisma/client";
+import type { NextAuthOptions } from "next-auth";
+import { getServerSession } from "next-auth";
+import CredentialsProvider from "next-auth/providers/credentials";
+import GoogleProvider from "next-auth/providers/google";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { db } from "./db";
+
+const allowedDomain = (process.env.ALLOWED_EMAIL_DOMAIN ?? "").toLowerCase();
+const adminEmails = (process.env.ADMIN_EMAILS ?? "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+/**
+ * Connexion de démonstration sans Google. Hors développement local, elle n'est
+ * active que si DEMO_PASSWORD est défini, et ce mot de passe est alors exigé.
+ */
+export const demoPasswordRequired = process.env.NODE_ENV === "production" && Boolean(process.env.DEMO_PASSWORD);
+export const devLoginEnabled = process.env.DEV_LOGIN === "true" && (process.env.NODE_ENV !== "production" || demoPasswordRequired);
+export const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+
+const providers: NextAuthOptions["providers"] = [];
+
+if (googleEnabled) {
+  providers.push(GoogleProvider({ clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! }));
+}
+
+if (devLoginEnabled) {
+  providers.push(
+    CredentialsProvider({
+      name: "Démo",
+      credentials: { email: { label: "Email", type: "email" }, password: { label: "Mot de passe", type: "password" } },
+      async authorize(credentials) {
+        const email = credentials?.email?.trim().toLowerCase();
+        // La connexion de démonstration ne donne accès qu'aux comptes fictifs, jamais à un vrai compte BMS.
+        if (!email || !email.endsWith("@demo.local")) return null;
+        if (demoPasswordRequired && credentials?.password !== process.env.DEMO_PASSWORD) return null;
+        const user = await db.user.findUnique({ where: { email } });
+        if (!user || !user.active) return null;
+        return { id: user.id, email: user.email, name: user.name };
+      },
+    }),
+  );
+}
+
+export const authOptions: NextAuthOptions = {
+  providers,
+  session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
+  pages: { signIn: "/login", error: "/login" },
+  callbacks: {
+    async signIn({ user, account }) {
+      if (account?.provider !== "google") return true;
+      const email = user.email?.toLowerCase();
+      if (!email) return false;
+      if (allowedDomain && !email.endsWith(`@${allowedDomain}`)) return false;
+
+      const existing = await db.user.findUnique({ where: { email } });
+      if (existing) return existing.active;
+
+      // Seuls les administrateurs déclarés sont créés à leur première connexion ;
+      // les salariés sont ajoutés par la RH (ou par la reprise Factorial).
+      if (adminEmails.includes(email)) {
+        await db.user.create({ data: { email, name: user.name ?? email, role: "ADMIN", policy: "DIRECTION" } });
+        return true;
+      }
+      return false;
+    },
+  },
+};
+
+export type CurrentUser = User;
+
+/** Utilisateur connecté, relu en base à chaque requête : rôle et statut toujours à jour. */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const session = await getServerSession(authOptions);
+  const email = session?.user?.email?.toLowerCase();
+  if (!email) return null;
+  const user = await db.user.findUnique({ where: { email } });
+  return user && user.active ? user : null;
+});
+
+export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (roles && !roles.includes(user.role)) redirect("/");
+  return user;
+}
+
+/** La RH et les administrateurs voient tous les salariés. */
+export const isHR = (user: Pick<User, "role">) => user.role === "ADMIN" || user.role === "RH";
+
+/** Toutes les personnes sous la responsabilité de quelqu'un, directe ou indirecte. */
+export const teamOf = cache(async (managerId: string): Promise<string[]> => {
+  const all = await db.user.findMany({ where: { active: true }, select: { id: true, managerId: true } });
+  const out = new Set<string>();
+  let frontier = [managerId];
+  while (frontier.length) {
+    const next = all.filter((u) => u.managerId && frontier.includes(u.managerId) && !out.has(u.id) && u.id !== managerId).map((u) => u.id);
+    next.forEach((id) => out.add(id));
+    frontier = next;
+  }
+  return [...out];
+});
+
+/** Personnes dont l'utilisateur peut voir le détail des absences : lui-même, son équipe, ou tout le monde pour la RH. */
+export async function visibleUserIds(user: CurrentUser): Promise<string[] | "ALL"> {
+  if (isHR(user)) return "ALL";
+  return [user.id, ...(await teamOf(user.id))];
+}
+
+export async function canSeeDetails(user: CurrentUser, targetId: string) {
+  const scope = await visibleUserIds(user);
+  return scope === "ALL" || scope.includes(targetId);
+}

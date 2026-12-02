@@ -1,0 +1,125 @@
+import { deleteHoliday, saveHoliday, saveLeaveType, saveSettings } from "@/app/actions";
+import { ActionButton, ActionForm } from "@/components/ActionForm";
+import { PageHeader } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { smtpConfigured } from "@/lib/email";
+import { formatDate, today as currentDay, utc } from "@/lib/rules";
+import { getSettings } from "@/lib/settings";
+
+const FIELDS: { key: "annualDays" | "carryOverMax" | "remoteDays" | "sickDays" | "sickCertificateAfter" | "internDaysPerMonth" | "reminderDays" | "firstYear"; label: string; hint: string }[] = [
+  { key: "annualDays", label: "Jours de congé par an", hint: "Crédités le 1er janvier, au prorata l'année d'arrivée et de départ." },
+  { key: "carryOverMax", label: "Report maximum", hint: "Jours non pris qui passent sur l'année suivante." },
+  { key: "remoteDays", label: "Jours de télétravail par an", hint: "Au prorata aussi." },
+  { key: "sickDays", label: "Jours de maladie par an", hint: "Après 12 mois. Les jours non pris se cumulent." },
+  { key: "sickCertificateAfter", label: "Certificat médical au-delà de", hint: "Nombre de jours d'arrêt sans certificat." },
+  { key: "internDaysPerMonth", label: "Stagiaires : jours par mois", hint: "" },
+  { key: "reminderDays", label: "Relance du manager après", hint: "Jours sans réponse. 0 : pas de relance." },
+  { key: "firstYear", label: "Première année gérée", hint: "Ses reports viennent de la reprise Factorial." },
+];
+
+export default async function SettingsPage() {
+  await requireUser(["ADMIN"]);
+  const now = currentDay();
+  const [settings, holidays, types, logs] = await Promise.all([
+    getSettings(),
+    db.holiday.findMany({ where: { date: { gte: utc(now.getUTCFullYear(), 0, 1) } }, orderBy: { date: "asc" } }),
+    db.leaveType.findMany({ orderBy: { position: "asc" } }),
+    db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 25 }),
+  ]);
+  return (
+    <>
+      <PageHeader title="Réglages" subtitle="Toutes les règles se changent ici, sans toucher au code." />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card rise p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
+          <h2 className="h2 mb-4">Règles de congés</h2>
+          <ActionForm action={saveSettings} submit="Enregistrer les règles" className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {FIELDS.map((f) => (
+                <div key={f.key}>
+                  <label className="label" htmlFor={f.key}>
+                    {f.label}
+                  </label>
+                  <input id={f.key} name={f.key} defaultValue={settings[f.key].replace(".", ",")} inputMode="decimal" className="input" />
+                  {f.hint && <p className="mt-1 text-[12px] text-muted">{f.hint}</p>}
+                </div>
+              ))}
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="lastWednesdayOff" defaultChecked={settings.lastWednesdayOff === "1"} className="mt-0.5 size-4 accent-brand" />
+              <span>
+                <b>Après-midi offerte le dernier mercredi du mois.</b> Elle apparaît dans les calendriers et n'est pas décomptée des congés.
+              </span>
+            </label>
+            <div className={`rounded-2xl p-4 ${settings.mailEnabled === "1" && smtpConfigured ? "bg-emerald-50" : "bg-teal-50"}`}>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="mailEnabled" defaultChecked={settings.mailEnabled === "1"} className="mt-0.5 size-4 accent-brand" />
+                <span>
+                  <b>Envoyer réellement les e-mails.</b> Tant que cette case est décochée, les messages sont seulement enregistrés dans Vue RH › Messages.
+                  {!smtpConfigured && <span className="mt-1 block text-teal-900">Aucun serveur d'envoi n'est configuré pour l'instant : même cochée, rien ne partira.</span>}
+                </span>
+              </label>
+            </div>
+          </ActionForm>
+        </section>
+
+        <section className="card rise p-5 md:p-6" style={{ "--i": 2 } as React.CSSProperties}>
+          <h2 className="h2 mb-1">Jours fériés</h2>
+          <p className="mb-3 text-[13px] text-muted">Ils ne sont pas décomptés des congés. Pour déplacer une date (Eid-Ul-Fitr), supprime-la puis ajoute la bonne.</p>
+          <ActionForm action={saveHoliday} submit="Ajouter" reset className="mb-3 grid gap-2 sm:grid-cols-[150px_1fr_auto]">
+            <input name="date" type="date" className="input" required aria-label="Date" />
+            <input name="name" className="input" placeholder="Nom du jour férié" required />
+          </ActionForm>
+          <ul className="max-h-[420px] divide-y divide-line overflow-y-auto text-sm">
+            {holidays.map((h) => (
+              <li key={h.id} className="flex items-center justify-between gap-3 py-2">
+                <span>
+                  <b className="capitalize">{h.date.toLocaleDateString("fr-FR", { weekday: "short", timeZone: "UTC" })}</b> {formatDate(h.date)} · <span className="text-muted">{h.name}</span>
+                </span>
+                <ActionButton action={deleteHoliday.bind(null, h.id)} label="Supprimer" className="text-[13px] font-semibold text-rose-700 hover:underline" />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="card rise p-5 md:p-6" style={{ "--i": 3 } as React.CSSProperties}>
+          <h2 className="h2 mb-3">Types d'absence</h2>
+          <div className="space-y-3">
+            {types.map((t) => (
+              <ActionForm key={t.id} action={saveLeaveType} submit="OK" className="flex flex-wrap items-center gap-2 rounded-2xl border border-line p-3" buttonClass="btn-secondary btn-sm">
+                <input type="hidden" name="id" value={t.id} />
+                <input type="color" name="color" defaultValue={t.color} className="size-9 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0" aria-label="Couleur" />
+                <input name="name" defaultValue={t.name} className="input !w-auto min-w-0 flex-1" />
+                <label className="flex items-center gap-1.5 text-[13px]">
+                  <input type="checkbox" name="attachment" defaultChecked={t.attachment} className="size-4 accent-brand" />
+                  Justificatif
+                </label>
+                <label className="flex items-center gap-1.5 text-[13px]">
+                  <input type="checkbox" name="active" defaultChecked={t.active} className="size-4 accent-brand" />
+                  Actif
+                </label>
+              </ActionForm>
+            ))}
+          </div>
+        </section>
+
+        <section className="card rise p-5 md:p-6" style={{ "--i": 4 } as React.CSSProperties}>
+          <h2 className="h2 mb-1">Journal</h2>
+          <p className="mb-3 text-[13px] text-muted">Qui a fait quoi : validations, ajustements, documents ouverts par la RH, exports.</p>
+          <ul className="max-h-[420px] divide-y divide-line overflow-y-auto text-[13px]">
+            {logs.map((l) => (
+              <li key={l.id} className="py-2">
+                <b>{l.action}</b> · {l.actor}
+                <span className="block text-muted">
+                  {l.createdAt.toLocaleString("fr-FR", { timeZone: "Indian/Mauritius", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {l.detail ? ` · ${l.detail}` : ""}
+                </span>
+              </li>
+            ))}
+            {logs.length === 0 && <li className="py-4 text-muted">Rien pour l'instant.</li>}
+          </ul>
+        </section>
+      </div>
+    </>
+  );
+}

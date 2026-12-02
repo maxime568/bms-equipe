@@ -1,0 +1,348 @@
+@import "tailwindcss";
+
+/* Identité BMS International 2026, reprise de BMS Talent : prune, encre, orange soleil, lagon et hibiscus ;
+   Bricolage Grotesque pour les titres, Instrument Sans pour le texte. */
+@theme {
+  --color-brand: #4a2260;
+  --color-brand-dark: #23142f;
+  --color-brand-soft: #efeaf6;
+  --color-accent: #ff9838;
+  --color-lagoon: #0fa89b;
+  --color-hibiscus: #ee4c74;
+  --color-page: #fbf9fe;
+  --color-ink: #23142f;
+  --color-muted: #5e5269;
+  --color-line: #dcd3e6;
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Arial Narrow", Arial, sans-serif;
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+.display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 88%;
+  letter-spacing: -0.03em;
+}
+
+@layer components {
+  .card {
+    @apply rounded-3xl border border-line bg-white shadow-[0_1px_2px_rgb(35_20_47_/_4%)];
+  }
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-accent {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50;
+    transition:
+      background 0.2s,
+      border-color 0.2s,
+      color 0.2s,
+      transform 0.25s var(--ease-spring),
+      box-shadow 0.25s;
+  }
+  .btn-primary:active,
+  .btn-secondary:active,
+  .btn-danger:active,
+  .btn-accent:active {
+    transform: scale(0.96);
+  }
+  .btn-primary {
+    @apply bg-ink text-white hover:bg-brand;
+  }
+  .btn-accent {
+    @apply bg-accent text-ink;
+    box-shadow: 0 10px 24px -12px rgb(255 152 56 / 90%);
+  }
+  .btn-accent:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 28px -12px rgb(255 152 56 / 95%);
+  }
+  .btn-secondary {
+    @apply border border-line bg-white text-ink hover:border-ink;
+  }
+  .btn-danger {
+    @apply border border-rose-200 bg-white text-rose-700 hover:bg-rose-50;
+  }
+  .btn-sm {
+    @apply px-3.5 py-1.5 text-[13px];
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[15px] text-ink outline-none placeholder:text-gray-400 focus:border-brand focus:ring-2 focus:ring-brand/20;
+  }
+  .label {
+    @apply mb-1 block text-[13px] font-semibold text-muted;
+  }
+  .badge,
+  .badge-gray,
+  .badge-green,
+  .badge-amber,
+  .badge-red,
+  .badge-blue {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap;
+  }
+  .badge-gray {
+    @apply bg-gray-100 text-gray-700;
+  }
+  .badge-green {
+    @apply bg-emerald-100 text-emerald-800;
+  }
+  .badge-amber {
+    @apply bg-amber-100 text-amber-800;
+  }
+  .badge-red {
+    @apply bg-rose-100 text-rose-800;
+  }
+  .badge-blue {
+    @apply bg-brand-soft text-brand;
+  }
+  .th {
+    @apply px-3 py-2.5 text-left text-[11px] font-semibold tracking-wider text-muted uppercase;
+  }
+  .td {
+    @apply px-3 py-3 align-middle text-sm;
+  }
+  .link {
+    @apply font-semibold text-brand hover:underline;
+  }
+  .h1 {
+    @apply text-[34px] leading-none font-extrabold text-ink md:text-[44px];
+  }
+  .h2 {
+    @apply text-xl font-extrabold;
+  }
+}
+
+/* ------------------------------------------------------------------ Mouvement
+   Tout est en CSS, court et discret. Coupé si l'appareil demande moins d'animations. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes toast {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+}
+@keyframes tick {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+@keyframes wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20%,
+  60% {
+    transform: rotate(18deg);
+  }
+  40%,
+  80% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 152 56 / 60%);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgb(255 152 56 / 0%);
+  }
+}
+
+/* Entrée en cascade : chaque bloc arrive un peu après le précédent (--i = rang). */
+.rise {
+  animation: rise 0.6s var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.fade {
+  animation: fade 0.3s both;
+}
+.wave {
+  display: inline-block;
+  transform-origin: 70% 70%;
+  animation: wave 1.6s 0.4s both;
+}
+.lift {
+  transition:
+    transform 0.35s var(--ease-spring),
+    box-shadow 0.35s,
+    border-color 0.3s;
+}
+.lift:hover {
+  transform: translateY(-4px);
+  border-color: var(--color-ink);
+  box-shadow: 0 22px 40px -24px rgb(35 20 47 / 40%);
+}
+.pulse-dot {
+  animation: pulse-dot 1.6s infinite;
+}
+
+/* Fenêtre : feuille qui monte du bas sur téléphone, carte qui apparaît au centre sur ordinateur. */
+.overlay {
+  animation: fade 0.2s both;
+}
+.dialog {
+  animation: sheet 0.4s var(--ease-spring) both;
+}
+@media (min-width: 768px) {
+  .dialog {
+    animation: pop 0.35s var(--ease-spring) both;
+  }
+}
+.toast {
+  animation: toast 0.4s var(--ease-spring) both;
+}
+
+/* Jauge circulaire des soldes */
+.ring-track {
+  stroke: var(--color-brand-soft);
+}
+.ring-value {
+  transition: stroke-dashoffset 1.2s var(--ease-spring);
+}
+
+/* Barres d'absence du calendrier d'équipe : elles se déroulent de gauche à droite. */
+.bar {
+  transform-origin: 0 50%;
+  animation: grow 0.5s var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+
+/* Jour du calendrier annuel */
+.day {
+  @apply relative flex aspect-square items-center justify-center rounded-full text-[12px];
+  transition:
+    transform 0.2s var(--ease-spring),
+    background 0.2s;
+}
+button.day:hover {
+  transform: scale(1.18);
+}
+.hatch {
+  background-image: repeating-linear-gradient(135deg, rgb(35 20 47 / 7%) 0 4px, transparent 4px 8px);
+}
+
+/* Organigramme : traits entre un manager et son équipe */
+.tree ul {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: 22px;
+}
+.tree li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22px 7px 0;
+}
+.tree li::before,
+.tree li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 22px;
+  width: 50%;
+  border-top: 2px solid var(--color-line);
+}
+.tree li::before {
+  right: 50%;
+}
+.tree li::after {
+  left: 50%;
+  border-left: 2px solid var(--color-line);
+}
+.tree li:only-child::before,
+.tree li:only-child::after {
+  border-top: 0;
+}
+.tree li:first-child::before,
+.tree li:last-child::after {
+  border-top: 0;
+}
+.tree li:last-child::before {
+  border-right: 2px solid var(--color-line);
+  border-top-right-radius: 12px;
+}
+.tree li:last-child::after {
+  border-left: 0;
+}
+.tree li:first-child::after {
+  border-top-left-radius: 12px;
+}
+.tree li:only-child::before {
+  border-right: 2px solid var(--color-line);
+  border-radius: 0;
+}
+.tree ul::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 22px;
+  border-left: 2px solid var(--color-line);
+}
+.tree > ul {
+  padding-top: 0;
+}
+.tree > ul::before,
+.tree > ul > li::before,
+.tree > ul > li::after {
+  display: none;
+}
+.tree > ul > li {
+  padding-top: 0;
+}
+
+.safe-bottom {
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

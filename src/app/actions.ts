@@ -1,0 +1,351 @@
+"use server";
+
+import type { Counter, DayPart, DocKind, Policy, Role } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { canSeeDetails, isHR, requireUser, teamOf, type CurrentUser } from "@/lib/auth";
+import { summaryFor } from "@/lib/balances";
+import { encrypt } from "@/lib/crypto";
+import { db } from "@/lib/db";
+import { audit, notify } from "@/lib/email";
+import { getFile, safeMimeType, validateFile } from "@/lib/files";
+import { addDays, countDays, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
+import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
+
+export type Result = { ok: true; message?: string; celebrate?: boolean } | { ok: false; error: string };
+
+const fail = (error: string): Result => ({ ok: false, error });
+const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+const refresh = () => revalidatePath("/", "layout");
+const PARTS: DayPart[] = ["JOURNEE", "MATIN", "APRES_MIDI"];
+
+/** Absences des collègues proches (même manager, ou équipe dirigée) qui croisent une période. */
+async function overlapping(userId: string, managerId: string | null, start: Date, end: Date) {
+  const peers = await db.user.findMany({
+    where: { active: true, id: { not: userId }, OR: [...(managerId ? [{ managerId }] : []), { managerId: userId }] },
+    select: { id: true, name: true },
+  });
+  if (!peers.length) return [];
+  const rows = await db.leaveRequest.findMany({
+    where: { userId: { in: peers.map((p) => p.id) }, status: { in: ["APPROUVEE", "EN_ATTENTE"] }, startDate: { lte: end }, endDate: { gte: start }, type: { counter: { not: "TELETRAVAIL" } } },
+    select: { userId: true },
+  });
+  const absent = new Set(rows.map((r) => r.userId));
+  return peers.filter((p) => absent.has(p.id)).map((p) => p.name);
+}
+
+type RequestInput = { typeId: string; start: string; end: string; part: string; forUserId?: string };
+
+async function checkRequest(actor: CurrentUser, input: RequestInput) {
+  const target = input.forUserId && input.forUserId !== actor.id ? await db.user.findUnique({ where: { id: input.forUserId } }) : actor;
+  if (!target || !target.active) return { error: "Salarié introuvable." };
+  if (target.id !== actor.id && !isHR(actor)) return { error: "Seule la RH peut poser une absence pour quelqu'un d'autre." };
+  const type = await db.leaveType.findUnique({ where: { id: input.typeId } });
+  if (!type || !type.active) return { error: "Choisis un type d'absence." };
+  if (type.rhOnly && !isHR(actor)) return { error: `« ${type.name} » est posé par la RH : écris-lui.` };
+  const part = PARTS.includes(input.part as DayPart) ? (input.part as DayPart) : "JOURNEE";
+  const start = parseYmd(input.start);
+  const end = part === "JOURNEE" ? parseYmd(input.end || input.start) : start;
+  if (!start || !end) return { error: "Choisis une date." };
+  if (end < start) return { error: "La date de fin est avant la date de début." };
+  if (end.getUTCFullYear() - start.getUTCFullYear() > 1) return { error: "Une absence ne peut pas couvrir plus de deux années : pose-la en deux fois." };
+  if (target.startDate && start < target.startDate) return { error: "Cette date est avant ton arrivée chez BMS." };
+  if (target.endDate && end > target.endDate) return { error: "Cette date est après la fin du contrat." };
+  const ctx = await loadContext();
+  const days = countDays(start, end, part, ctx.holidays, ctx.rules);
+  if (days <= 0) return { error: "Il n'y a aucun jour travaillé dans cette période (week-end, jour férié ou après-midi déjà offerte)." };
+  const daysFirstYear = countDays(start, end, part, ctx.holidays, ctx.rules, start.getUTCFullYear());
+
+  const clash = await db.leaveRequest.findFirst({
+    where: { userId: target.id, status: { in: ["APPROUVEE", "EN_ATTENTE"] }, startDate: { lte: end }, endDate: { gte: start } },
+    include: { type: true },
+  });
+  // Deux demi-journées différentes le même jour restent possibles (congé le matin, télétravail l'après-midi).
+  const twoHalves = clash && part !== "JOURNEE" && clash.part !== "JOURNEE" && clash.part !== part;
+  if (clash && !twoHalves) return { error: `Tu as déjà « ${clash.type.name} » ${formatRange(clash.startDate, clash.endDate, clash.part)}.` };
+
+  const year = start.getUTCFullYear();
+  const summary = await summaryFor(target, year, ctx.rules);
+  const warnings: string[] = [];
+  let after: number | null = null;
+  if (!summary.unlimited && type.counter === "CONGES") {
+    after = summary.leave.available - daysFirstYear;
+    if (after < 0) warnings.push(`Solde insuffisant : il manquera ${formatDays(-after)} sur ${year}. La demande reste possible, ton manager le verra.`);
+  }
+  if (!summary.unlimited && type.counter === "TELETRAVAIL") {
+    after = summary.remote.left - daysFirstYear;
+    if (after < 0) warnings.push(`Tu dépasses tes ${formatDays(summary.remote.quota)} de télétravail de ${formatDays(-after)} sur ${year}.`);
+  }
+  const certificateAfter = Number(ctx.settings.sickCertificateAfter) || 3;
+  if (type.counter === "MALADIE" && days > certificateAfter) warnings.push(`Au-delà de ${certificateAfter} jours, un certificat médical est demandé : joins-le ici, seule la RH le verra.`);
+  const overlaps = await overlapping(target.id, target.managerId, start, end);
+  return { target, type, part, start, end, days, daysFirstYear, after, warnings, overlaps, year };
+}
+
+/** Aperçu en direct dans la fenêtre de demande : jours décomptés, solde après, collègues absents. */
+export async function previewRequest(input: RequestInput) {
+  const actor = await requireUser();
+  const checked = await checkRequest(actor, input);
+  if ("error" in checked) return { error: checked.error };
+  const { type, days, after, warnings, overlaps, start, end, part } = checked;
+  return { days, after, counter: type.counter, warnings, overlaps, label: formatRange(start, end, part), needsApproval: type.needsApproval };
+}
+
+export async function createRequest(form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  const checked = await checkRequest(actor, { typeId: text(form, "typeId"), start: text(form, "start"), end: text(form, "end"), part: text(form, "part"), forUserId: text(form, "forUserId") || undefined });
+  if ("error" in checked) return fail(checked.error!);
+  const { target, type, part, start, end, days, daysFirstYear } = checked;
+  const comment = text(form, "comment").slice(0, 500);
+  const file = getFile(form, "file");
+  if (file) {
+    const problem = await validateFile(file);
+    if (problem) return fail(problem);
+  }
+
+  // Le salarié peut désigner un valideur remplaçant, par exemple quand son manager est en congé.
+  const delegateId = text(form, "delegateId");
+  const delegate = delegateId && delegateId !== target.id ? await db.user.findFirst({ where: { id: delegateId, active: true } }) : null;
+  const approverId = delegate?.id ?? target.managerId;
+  const onBehalf = target.id !== actor.id;
+  const auto = !type.needsApproval || target.policy === "DIRECTION" || !approverId || onBehalf;
+
+  const request = await db.leaveRequest.create({
+    data: {
+      userId: target.id,
+      typeId: type.id,
+      startDate: start,
+      endDate: end,
+      part,
+      days,
+      daysFirstYear,
+      comment,
+      approverId,
+      status: auto ? "APPROUVEE" : "EN_ATTENTE",
+      decidedById: auto && onBehalf ? actor.id : null,
+      decidedAt: auto ? new Date() : null,
+    },
+  });
+  if (file) {
+    await db.document.create({
+      data: { userId: target.id, kind: "JUSTIFICATIF", title: `Justificatif · ${type.name}`, requestId: request.id, filename: file.name.slice(0, 200), mimeType: safeMimeType(file.name), size: file.size, data: encrypt(new Uint8Array(await file.arrayBuffer())), uploadedById: actor.id },
+    });
+  }
+
+  const when = formatRange(start, end, part);
+  const approver = approverId ? await db.user.findUnique({ where: { id: approverId } }) : null;
+  if (!auto && approver) {
+    await notify(approver.email, `Demande à valider : ${target.name}, ${type.name}`, [`${target.name} demande : ${type.name}, ${when} (${formatDays(days)}).`, comment ? `Commentaire : ${comment}` : "", "Tu peux approuver ou refuser en un clic."].filter(Boolean), "/validations");
+  } else if (!type.needsApproval) {
+    // Déclaration (arrêt maladie) : le manager et la RH sont prévenus, sans le détail médical.
+    const hr = await db.user.findMany({ where: { active: true, role: "RH" }, select: { email: true } });
+    for (const to of new Set([approver?.email, ...hr.map((h) => h.email)].filter((e): e is string => Boolean(e)))) {
+      await notify(to, `${target.name} est absent·e ${when}`, [`${target.name} a déclaré une absence ${when} (${formatDays(days)}).`], "/calendrier");
+    }
+  }
+  if (onBehalf) await notify(target.email, `Une absence a été posée pour toi : ${type.name}`, [`${actor.name} (RH) a enregistré : ${type.name}, ${when} (${formatDays(days)}).`]);
+  await audit(actor.email, "Demande d'absence", `${target.email} · ${type.name} · ${ymd(start)} → ${ymd(end)} · ${days} j`);
+  refresh();
+  return { ok: true, celebrate: true, message: auto ? "C'est enregistré." : `Demande envoyée à ${approver?.name ?? "ton manager"}.` };
+}
+
+export async function cancelRequest(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const request = await db.leaveRequest.findUnique({ where: { id }, include: { type: true, user: true, approver: true } });
+  if (!request || (request.userId !== actor.id && !isHR(actor))) return fail("Demande introuvable.");
+  if (request.status !== "EN_ATTENTE" && request.status !== "APPROUVEE") return fail("Cette demande est déjà close.");
+  if (request.startDate <= today() && !isHR(actor)) return fail("Cette absence a déjà commencé : demande à la RH de la corriger.");
+  await db.leaveRequest.update({ where: { id }, data: { status: "ANNULEE", decidedAt: new Date() } });
+  const when = formatRange(request.startDate, request.endDate, request.part);
+  if (request.approver && request.approver.id !== actor.id) await notify(request.approver.email, `${request.user.name} a annulé une absence`, [`${request.type.name}, ${when} : annulé. Les jours sont recrédités.`], "/calendrier");
+  if (request.userId !== actor.id) await notify(request.user.email, "Une de tes absences a été annulée", [`${actor.name} a annulé : ${request.type.name}, ${when}.`]);
+  await audit(actor.email, "Annulation d'absence", `${request.user.email} · ${request.type.name} · ${ymd(request.startDate)}`);
+  refresh();
+  return { ok: true, message: "Absence annulée, les jours sont recrédités." };
+}
+
+/** Peut décider : le valideur désigné, un manager au-dessus du salarié, ou la RH. Jamais le salarié lui-même. */
+async function canDecide(actor: CurrentUser, ownerId: string, approverId: string | null) {
+  if (ownerId === actor.id) return false;
+  return approverId === actor.id || isHR(actor) || (await teamOf(actor.id)).includes(ownerId);
+}
+
+export async function decideRequest(id: string, approve: boolean, note = ""): Promise<Result> {
+  const actor = await requireUser();
+  const request = await db.leaveRequest.findUnique({ where: { id }, include: { type: true, user: true } });
+  if (!request || !(await canDecide(actor, request.userId, request.approverId))) return fail("Demande introuvable.");
+  if (request.status !== "EN_ATTENTE") return fail("Cette demande a déjà reçu une réponse.");
+  if (!approve && !note.trim()) return fail("Écris un mot pour expliquer le refus.");
+  await db.leaveRequest.update({ where: { id }, data: { status: approve ? "APPROUVEE" : "REFUSEE", decidedById: actor.id, decidedAt: new Date(), decisionNote: note.trim().slice(0, 500) } });
+  const when = formatRange(request.startDate, request.endDate, request.part);
+  await notify(request.user.email, approve ? `Validé : ${request.type.name}, ${when}` : `Refusé : ${request.type.name}, ${when}`, [approve ? `${actor.name} a validé ta demande : ${request.type.name}, ${when} (${formatDays(Number(request.days))}).` : `${actor.name} a refusé ta demande : ${request.type.name}, ${when}.`, note.trim() ? `Son message : ${note.trim()}` : ""].filter(Boolean));
+  await audit(actor.email, approve ? "Validation" : "Refus", `${request.user.email} · ${request.type.name} · ${ymd(request.startDate)}`);
+  refresh();
+  return { ok: true, celebrate: approve, message: approve ? `Validé. ${request.user.name.split(" ")[0]} est prévenu·e.` : "Demande refusée." };
+}
+
+/** Jour férié travaillé : le salarié le déclare, son manager valide, un jour de congé s'ajoute. */
+export async function declareHolidayWorked(form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  const date = parseYmd(text(form, "date"));
+  if (!date) return fail("Choisis le jour férié travaillé.");
+  if (date > addDays(today(), 31)) return fail("Déclare le jour férié une fois travaillé, ou dans le mois qui précède.");
+  const holiday = await db.holiday.findUnique({ where: { date } });
+  if (!holiday) return fail("Cette date n'est pas un jour férié enregistré.");
+  if (await db.credit.findFirst({ where: { userId: actor.id, kind: "FERIE_TRAVAILLE", workedDate: date, status: { in: ["EN_ATTENTE", "APPROUVEE"] } } })) return fail("Tu as déjà déclaré ce jour férié.");
+  const half = text(form, "half") === "1";
+  const auto = actor.policy === "DIRECTION" || !actor.managerId;
+  await db.credit.create({
+    data: { userId: actor.id, counter: "CONGES", kind: "FERIE_TRAVAILLE", year: date.getUTCFullYear(), days: half ? 0.5 : 1, reason: `${holiday.name} travaillé${text(form, "comment") ? ` · ${text(form, "comment").slice(0, 200)}` : ""}`, workedDate: date, status: auto ? "APPROUVEE" : "EN_ATTENTE", approverId: actor.managerId, decidedAt: auto ? new Date() : null },
+  });
+  if (!auto) {
+    const manager = await db.user.findUnique({ where: { id: actor.managerId! } });
+    await notify(manager?.email, `Jour férié travaillé à valider : ${actor.name}`, [`${actor.name} déclare avoir travaillé le ${formatRange(date, date)} (${holiday.name}).`, `Si tu valides, ${half ? "une demi-journée" : "un jour"} de congé s'ajoute à son solde.`], "/validations");
+  }
+  refresh();
+  return { ok: true, celebrate: true, message: auto ? "Jour ajouté à ton solde." : "Déclaration envoyée à ton manager." };
+}
+
+export async function decideCredit(id: string, approve: boolean): Promise<Result> {
+  const actor = await requireUser();
+  const credit = await db.credit.findUnique({ where: { id }, include: { user: true } });
+  if (!credit || !(await canDecide(actor, credit.userId, credit.approverId))) return fail("Déclaration introuvable.");
+  if (credit.status !== "EN_ATTENTE") return fail("Cette déclaration a déjà reçu une réponse.");
+  await db.credit.update({ where: { id }, data: { status: approve ? "APPROUVEE" : "REFUSEE", decidedAt: new Date(), approverId: actor.id } });
+  await notify(credit.user.email, approve ? "Jour férié travaillé : validé" : "Jour férié travaillé : refusé", [approve ? `${actor.name} a validé : ${formatDays(Number(credit.days))} de congé en plus (${credit.reason}).` : `${actor.name} n'a pas validé ta déclaration (${credit.reason}).`]);
+  refresh();
+  return { ok: true, celebrate: approve, message: approve ? "Validé, le jour est ajouté." : "Déclaration refusée." };
+}
+
+/* ---------------------------------------------------------------- RH */
+
+export async function addAdjustment(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const userId = text(form, "userId");
+  const days = Number(text(form, "days").replace(",", "."));
+  const year = Number(text(form, "year"));
+  const reason = text(form, "reason");
+  const counter = (["CONGES", "MALADIE"].includes(text(form, "counter")) ? text(form, "counter") : "CONGES") as Counter;
+  const kind = text(form, "kind") === "REPORT" ? "REPORT" : "AJUSTEMENT";
+  if (!Number.isFinite(days) || days === 0 || Math.abs(days) > 200 || (days * 2) % 1 !== 0) return fail("Indique un nombre de jours, par demi-journée (ex. 1, -0,5).");
+  if (!Number.isInteger(year) || year < 2015 || year > 2100) return fail("Année invalide.");
+  if (reason.length < 3) return fail("Le motif est obligatoire : le salarié le verra.");
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user) return fail("Salarié introuvable.");
+  await db.credit.create({ data: { userId, counter, kind, year, days, reason: reason.slice(0, 300), status: "APPROUVEE", approverId: actor.id, decidedAt: new Date() } });
+  if (counter === "CONGES") await notify(user.email, "Ton solde de congés a été ajusté", [`${actor.name} (RH) a ${days > 0 ? "ajouté" : "retiré"} ${formatDays(Math.abs(days))} sur ${year}.`, `Motif : ${reason}`]);
+  await audit(actor.email, "Ajustement de solde", `${user.email} · ${counter} · ${year} · ${days} j · ${reason}`);
+  refresh();
+  return { ok: true, message: "Ajustement enregistré." };
+}
+
+export async function saveEmployee(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const id = text(form, "id");
+  const email = text(form, "email").toLowerCase();
+  const name = text(form, "name");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("Adresse e-mail invalide.");
+  if (name.length < 2) return fail("Le nom est obligatoire.");
+  const startDate = text(form, "startDate") ? parseYmd(text(form, "startDate")) : null;
+  const endDate = text(form, "endDate") ? parseYmd(text(form, "endDate")) : null;
+  if ((text(form, "startDate") && !startDate) || (text(form, "endDate") && !endDate)) return fail("Date invalide.");
+  if (startDate && endDate && endDate < startDate) return fail("La date de sortie est avant la date d'entrée.");
+  const managerId = text(form, "managerId") || null;
+  if (id && managerId) {
+    if (managerId === id) return fail("Une personne ne peut pas être son propre manager.");
+    if ((await teamOf(id)).includes(managerId)) return fail("Ce manager fait partie de l'équipe de cette personne : l'organigramme tournerait en rond.");
+  }
+  const teamName = text(form, "team");
+  const team = teamName ? await db.team.upsert({ where: { name: teamName }, update: {}, create: { name: teamName } }) : null;
+  const policy = (["STANDARD", "STAGIAIRE", "DIRECTION"].includes(text(form, "policy")) ? text(form, "policy") : "STANDARD") as Policy;
+  const data = { email, name, jobTitle: text(form, "jobTitle").slice(0, 120), teamId: team?.id ?? null, managerId, policy, startDate, endDate, wraCovered: form.get("wraCovered") === "on", active: form.get("active") !== "off" };
+  // Seul un administrateur peut donner ou retirer des droits RH ou administrateur.
+  const role = actor.role === "ADMIN" && ["ADMIN", "RH", "SALARIE"].includes(text(form, "role")) ? { role: text(form, "role") as Role } : {};
+  const other = await db.user.findUnique({ where: { email } });
+  if (other && other.id !== id) return fail("Cette adresse e-mail est déjà utilisée.");
+  if (id) {
+    if (id === actor.id && "role" in role && role.role !== "ADMIN") return fail("Tu ne peux pas retirer tes propres droits d'administrateur.");
+    await db.user.update({ where: { id }, data: { ...data, ...role } });
+  } else {
+    await db.user.create({ data: { ...data, ...role } });
+  }
+  await audit(actor.email, id ? "Fiche salarié modifiée" : "Salarié ajouté", email);
+  refresh();
+  return { ok: true, message: endDate ? "Enregistré. Les droits à congés et à télétravail sont recalculés jusqu'à la date de sortie." : "Enregistré." };
+}
+
+export async function uploadDocument(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const user = await db.user.findUnique({ where: { id: text(form, "userId") } });
+  const file = getFile(form, "file");
+  if (!user) return fail("Salarié introuvable.");
+  if (!file) return fail("Choisis un fichier.");
+  const problem = await validateFile(file);
+  if (problem) return fail(problem);
+  const kind = (["CONTRAT", "AVENANT", "AUTRE"].includes(text(form, "kind")) ? text(form, "kind") : "AUTRE") as DocKind;
+  await db.document.create({ data: { userId: user.id, kind, title: text(form, "title").slice(0, 120) || file.name, filename: file.name.slice(0, 200), mimeType: safeMimeType(file.name), size: file.size, data: encrypt(new Uint8Array(await file.arrayBuffer())), uploadedById: actor.id } });
+  await audit(actor.email, "Document ajouté", `${user.email} · ${kind} · ${file.name}`);
+  refresh();
+  return { ok: true, message: "Document ajouté." };
+}
+
+export async function deleteDocument(id: string): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const doc = await db.document.findUnique({ where: { id }, select: { filename: true, user: { select: { email: true } } } });
+  if (!doc) return fail("Document introuvable.");
+  await db.document.delete({ where: { id } });
+  await audit(actor.email, "Document supprimé", `${doc.user.email} · ${doc.filename}`);
+  refresh();
+  return { ok: true, message: "Document supprimé." };
+}
+
+/* ---------------------------------------------------------------- Administration */
+
+export async function saveSettings(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  for (const key of Object.keys(SETTING_DEFAULTS) as SettingKey[]) {
+    if (!form.has(key) && key !== "lastWednesdayOff" && key !== "mailEnabled") continue;
+    const raw = key === "lastWednesdayOff" || key === "mailEnabled" ? (form.get(key) === "on" ? "1" : "0") : text(form, key).replace(",", ".");
+    if (key !== "lastWednesdayOff" && key !== "mailEnabled" && (!Number.isFinite(Number(raw)) || Number(raw) < 0 || raw === "")) return fail("Chaque réglage doit être un nombre positif.");
+    await db.setting.upsert({ where: { key }, update: { value: raw }, create: { key, value: raw } });
+  }
+  await audit(actor.email, "Réglages modifiés");
+  refresh();
+  return { ok: true, message: "Réglages enregistrés." };
+}
+
+export async function saveHoliday(form: FormData): Promise<Result> {
+  await requireUser(["ADMIN", "RH"]);
+  const date = parseYmd(text(form, "date"));
+  const name = text(form, "name");
+  if (!date || name.length < 2) return fail("Indique la date et le nom du jour férié.");
+  await db.holiday.upsert({ where: { date }, update: { name }, create: { date, name } });
+  refresh();
+  return { ok: true, message: "Jour férié enregistré." };
+}
+
+export async function deleteHoliday(id: string): Promise<Result> {
+  await requireUser(["ADMIN", "RH"]);
+  await db.holiday.deleteMany({ where: { id } });
+  refresh();
+  return { ok: true, message: "Jour férié supprimé." };
+}
+
+export async function saveLeaveType(form: FormData): Promise<Result> {
+  await requireUser(["ADMIN"]);
+  const id = text(form, "id");
+  const name = text(form, "name");
+  const color = /^#[0-9a-f]{6}$/i.test(text(form, "color")) ? text(form, "color") : "#4a2260";
+  if (name.length < 2) return fail("Le nom est obligatoire.");
+  await db.leaveType.update({ where: { id }, data: { name, color, active: form.get("active") === "on", attachment: form.get("attachment") === "on" } });
+  refresh();
+  return { ok: true, message: "Type d'absence enregistré." };
+}
+
+/** Détail d'un jour dans le calendrier d'équipe : le type n'est renvoyé que si on a le droit de le voir. */
+export async function whoIsOut(day: string) {
+  const actor = await requireUser();
+  const date = parseYmd(day);
+  if (!date) return [];
+  const rows = await db.leaveRequest.findMany({ where: { status: "APPROUVEE", startDate: { lte: date }, endDate: { gte: date } }, include: { user: { select: { id: true, name: true } }, type: true }, orderBy: { user: { name: "asc" } } });
+  return Promise.all(rows.map(async (r) => ({ name: r.user.name, label: (await canSeeDetails(actor, r.user.id)) ? r.type.name : r.type.counter === "TELETRAVAIL" ? "Télétravail" : "Absent·e" })));
+}

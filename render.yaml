@@ -1,0 +1,80 @@
+# Déploiement sur Render : une application web et une base PostgreSQL, en Europe (Francfort).
+# Même montage que BMS Talent. Voir « Mettre en ligne » dans le README.
+services:
+  - type: web
+    name: bms-team
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    # À remplacer par `main` une fois cette branche fusionnée.
+    branch: claude/nice-rubin-1wulzs
+    autoDeployTrigger: commit
+    buildCommand: npm ci --include=dev && npm run build
+    # Avant chaque mise en ligne : mise à jour des tables, puis réglages par défaut s'ils manquent.
+    preDeployCommand: npx prisma migrate deploy && npm run seed
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bms-team-db
+          property: connectionString
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+      # Clé de chiffrement des documents (contrats, certificats). À ne jamais changer une fois des documents déposés.
+      - key: DOCUMENTS_KEY
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: ALLOWED_EMAIL_DOMAIN
+        value: bms-inter.com
+      - key: MAIL_FROM
+        value: BMS Team <rh@bms-inter.com>
+
+      # --- Phase de démonstration : salariés fictifs et connexion par mot de passe partagé.
+      # Pour passer en réel : voir le README, puis mettre DEV_LOGIN à false.
+      - key: SEED_DEMO_ON_EMPTY
+        value: "true"
+      - key: DEV_LOGIN
+        value: "true"
+      - key: DEMO_PASSWORD
+        sync: false
+
+      # À ajouter dans l'onglet Environment au passage en réel :
+      #   NEXTAUTH_URL                              adresse publique de l'outil
+      #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET    connexion Google
+      #   ADMIN_EMAILS                              premiers administrateurs
+      #   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD   envoi des e-mails (inactif tant qu'il n'est pas activé dans Réglages)
+
+  # Tâche quotidienne : relance des managers, si le réglage est activé.
+  - type: cron
+    name: bms-team-taches
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    branch: claude/nice-rubin-1wulzs
+    schedule: "0 5 * * 1-5"
+    buildCommand: "true"
+    startCommand: node scripts/cron.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_URL
+        value: https://bms-team.onrender.com
+      - key: CRON_SECRET
+        fromService:
+          name: bms-team
+          type: web
+          envVarKey: CRON_SECRET
+
+databases:
+  - name: bms-team-db
+    databaseName: bms_team
+    user: bms_team
+    region: frankfurt
+    plan: 0.1c-256mb
+    postgresMajorVersion: "16"
+    # Aucun accès à la base depuis Internet : seule l'application, sur le réseau privé de Render, s'y connecte.
+    ipAllowList: []
