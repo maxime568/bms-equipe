@@ -34,7 +34,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="hidden bg-brand p-4 text-white md:sticky md:top-0 md:flex md:h-screen md:w-[244px] md:shrink-0 md:flex-col">
+      <aside className="hidden bg-brand text-white md:block md:w-[244px] md:shrink-0">
+        <div className="sticky top-0 flex h-screen flex-col p-4">
         <Link href="/" className="display mb-7 flex items-center gap-2 px-3 pt-3 text-[26px]">
           <span className="text-accent transition-transform duration-500 hover:rotate-[72deg]" aria-hidden="true">
             ★
@@ -51,6 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="truncate font-semibold">{user.name}</div>
             <SignOutButton />
           </div>
+        </div>
         </div>
       </aside>
       <header className="flex items-center justify-between bg-brand px-4 py-3 text-white md:hidden">

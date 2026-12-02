@@ -323,6 +323,10 @@ button.day:hover {
 }
 .tree > ul {
   padding-top: 0;
+  gap: 40px;
+}
+.tree li > ul {
+  margin-top: 14px;
 }
 .tree > ul::before,
 .tree > ul > li::before,

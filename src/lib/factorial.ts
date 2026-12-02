@@ -59,7 +59,7 @@ function day(c: Cell): Date | null {
   const f = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(str(c));
   return f ? utc(Number(f[3]), Number(f[2]) - 1, Number(f[1])) : null;
 }
-/** « SAVREUX » → « Savreux », « LI MOW KWAN » → « Li Mow Kwan ». Un nom déjà en minuscules est laissé tel quel. */
+/** « DUPONT » → « Dupont », « LE GALL » → « Le Gall ». Un nom déjà en minuscules est laissé tel quel. */
 const tidy = (name: string) => (name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, letter: string) => sep + letter.toUpperCase()) : name);
 
 /** Lit un onglet et donne accès aux colonnes par leur titre. */

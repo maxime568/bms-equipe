@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { OrgTree, type OrgNode } from "@/components/OrgTree";
 import { Avatar, PageHeader, Tabs } from "@/components/ui";
 import { isHR, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -28,55 +28,22 @@ export default async function OrgChartPage({ searchParams }: { searchParams: Pro
     if (boss) boss.reports.push(node);
     else roots.push(node);
   }
-  const size = (n: Node): number => n.reports.reduce((s, r) => s + size(r), n.reports.length);
 
-  const card = (n: Node, depth: number) => {
-    const state = status.get(n.id);
-    const inner = (
-      <div className={`lift rise relative w-[168px] rounded-2xl border bg-white px-3 py-3 text-center ${n.id === user.id ? "border-ink shadow-md" : "border-line"}`} style={{ "--i": depth * 2, borderTop: `4px solid ${colorOf(n.team?.name)}` } as React.CSSProperties}>
-        <div className="relative mx-auto mb-1.5 w-fit">
-          <Avatar name={n.name} size={40} />
-          {state && <span className={`absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full border-2 border-white ${state === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`} title={state === "out" ? "Absent·e aujourd'hui" : "En télétravail aujourd'hui"} />}
-        </div>
-        <div className="truncate text-[13px] leading-tight font-bold">{n.name}</div>
-        <div className="truncate text-[11px] text-muted">{n.jobTitle || "—"}</div>
-        {n.reports.length > 0 && <div className="mt-1.5 inline-block rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">{size(n)} dans l'équipe</div>}
+  const toOrg = (n: Node): OrgNode => ({ id: n.id, name: n.name, jobTitle: n.jobTitle, color: colorOf(n.team?.name), state: (status.get(n.id) as "out" | "remote" | undefined) ?? null, reports: n.reports.map(toOrg) });
+  const single = (n: Node) => (
+    <div key={n.id} className="lift w-[172px] rounded-2xl border border-line bg-white px-3 py-3 text-center" style={{ borderTop: `4px solid ${colorOf(n.team?.name)}` }}>
+      <div className="mx-auto mb-1.5 w-fit">
+        <Avatar name={n.name} size={42} />
       </div>
-    );
-    return hr ? (
-      <Link href={`/rh/salaries/${n.id}`} className="block">
-        {inner}
-      </Link>
-    ) : (
-      inner
-    );
-  };
-
-  // Au-delà de trois personnes sans équipe à diriger, on les empile pour que l'arbre reste lisible.
-  const branch = (n: Node, depth: number): React.ReactNode => {
-    const leaves = n.reports.filter((r) => r.reports.length === 0);
-    const managers = n.reports.filter((r) => r.reports.length > 0);
-    return (
-      <li key={n.id}>
-        {card(n, depth)}
-        {n.reports.length > 0 && (
-          <ul>
-            {managers.map((r) => branch(r, depth + 1))}
-            {leaves.length > 0 && (
-              <li>
-                <div className="flex flex-col gap-2">{leaves.map((r) => <div key={r.id}>{card(r, depth + 1)}</div>)}</div>
-              </li>
-            )}
-          </ul>
-        )}
-      </li>
-    );
-  };
+      <div className="truncate text-[13px] leading-tight font-bold">{n.name}</div>
+      <div className="truncate text-[11px] text-muted">{n.jobTitle || "—"}</div>
+    </div>
+  );
 
   const alone = roots.filter((r) => r.reports.length === 0);
   return (
     <>
-      <PageHeader title="Organigramme" subtitle={`${people.length} personnes, ${teamNames.length} équipes. C'est lui qui décide à qui part chaque demande de congé.`} />
+      <PageHeader title="Organigramme" subtitle={`${people.length} personnes, ${teamNames.length} équipes. Clique sur le « + » d'un manager pour déplier son équipe.`} />
       <Tabs
         current={view}
         tabs={[
@@ -103,16 +70,12 @@ export default async function OrgChartPage({ searchParams }: { searchParams: Pro
 
       {view === "arbre" ? (
         <>
-          <div className="card overflow-x-auto p-6">
-            <div className="tree mx-auto w-max">
-              <ul>{roots.filter((r) => r.reports.length > 0).map((r) => branch(r, 0))}</ul>
-            </div>
-          </div>
+          <OrgTree roots={roots.filter((r) => r.reports.length > 0).map(toOrg)} me={user.id} linkBase={hr ? "/rh/salaries" : null} />
           {alone.length > 0 && (
             <section className="mt-6">
               <h2 className="h2 mb-1">Sans manager ni équipe</h2>
               <p className="mb-3 text-sm text-muted">Leurs demandes sont validées automatiquement. {hr ? "Clique sur une fiche pour indiquer un manager." : "La RH peut indiquer leur manager."}</p>
-              <div className="flex flex-wrap gap-3">{alone.map((r) => <div key={r.id}>{card(r, 0)}</div>)}</div>
+              <div className="flex flex-wrap gap-3">{alone.map(single)}</div>
             </section>
           )}
         </>
