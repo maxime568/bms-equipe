@@ -1,0 +1,17 @@
+# Données des salariés : jamais dans le dépôt
+data/
+*.xlsx
+*.xls
+*.csv
+uploads/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
