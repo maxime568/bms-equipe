@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { BulkUpload } from "@/components/BulkUpload";
+import { EmployeesTable } from "@/components/EmployeesTable";
 import { PendingDocuments } from "@/components/PendingDocuments";
 import { CountUp } from "@/components/Gauge";
 import { Avatar, PageHeader, StatusBadge, Tabs, TypeChip, fr } from "@/components/ui";
@@ -9,12 +10,12 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mailLive, smtpConfigured } from "@/lib/email";
 import { hrRows } from "@/lib/hr";
-import { MONTHS, addDays, formatDate, formatRange, today as currentDay, utc, ymd } from "@/lib/rules";
+import { MONTHS, addDays, formatDate, formatRange, fullMonths, today as currentDay, utc, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
 const VIEWS = ["mois", "soldes", "salaries", "documents", "messages"] as const;
 
-export default async function HrPage({ searchParams }: { searchParams: Promise<{ vue?: string; mois?: string; annee?: string; q?: string }> }) {
+export default async function HrPage({ searchParams }: { searchParams: Promise<{ vue?: string; mois?: string; annee?: string }> }) {
   await requireUser(["ADMIN", "RH"]);
   const params = await searchParams;
   const view = VIEWS.find((v) => v === params.vue) ?? "mois";
@@ -42,7 +43,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
       />
       {view === "mois" && <MonthView mois={params.mois} pending={pending} />}
       {view === "soldes" && <BalancesView year={year} rules={ctx.rules} />}
-      {view === "salaries" && <EmployeesView q={params.q ?? ""} />}
+      {view === "salaries" && <EmployeesView />}
       {view === "documents" && <DocumentsView />}
       {view === "messages" && <MessagesView />}
     </>
@@ -229,45 +230,111 @@ async function BalancesView({ year, rules }: { year: number; rules: Parameters<t
   );
 }
 
-async function EmployeesView({ q }: { q: string }) {
+async function EmployeesView() {
+  const now = currentDay();
   const [people, teams] = await Promise.all([
-    db.user.findMany({ where: q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : {}, orderBy: [{ active: "desc" }, { name: "asc" }], include: { team: true, manager: { select: { name: true } }, _count: { select: { documents: { where: { kind: { in: ["CONTRAT", "AVENANT"] } } } } } } }),
+    db.user.findMany({ orderBy: { name: "asc" }, include: { team: true, manager: { select: { name: true } }, _count: { select: { documents: { where: { kind: { in: ["CONTRAT", "AVENANT"] } } } } } } }),
     db.team.findMany({ orderBy: { name: "asc" } }),
   ]);
+  // Comme dans Factorial : le mois en cours et les deux mois précédents.
+  const since = addDays(utc(now.getUTCFullYear(), now.getUTCMonth() - 2, 1), -1);
+  const present = (p: (typeof people)[number], at: Date) => Boolean(p.startDate && p.startDate <= at && (!p.endDate || p.endDate >= at)) || (!p.startDate && p.active);
+  const current = people.filter((p) => p.active && present(p, now));
+  const hires = people.filter((p) => p.startDate && p.startDate > since && p.startDate <= now).length;
+  const leavers = people.filter((p) => p.endDate && p.endDate > since && p.endDate <= now).length;
+  const arriving = people.filter((p) => p.active && p.startDate && p.startDate > now);
+  const seniority = current.filter((p) => p.startDate).map((p) => fullMonths(p.startDate!, now));
+  const average = seniority.length ? seniority.reduce((s, m) => s + m, 0) / seniority.length / 12 : 0;
+  // Effectif à la fin de chacun des douze derniers mois.
+  const points = Array.from({ length: 12 }, (_, i) => {
+    const end = i === 11 ? now : addDays(utc(now.getUTCFullYear(), now.getUTCMonth() - 10 + i, 1), -1);
+    return { label: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][end.getUTCMonth()], value: people.filter((p) => p.startDate && present(p, end)).length };
+  });
+  const max = Math.max(...points.map((p) => p.value), 1);
+  const min = Math.min(...points.map((p) => p.value));
+  const y = (v: number) => 70 - ((v - min * 0.9) / (max - min * 0.9 || 1)) * 60;
+  const line = points.map((p, i) => `${(i / 11) * 600},${y(p.value)}`).join(" ");
   const managers = people.filter((p) => p.active);
+
+  const rows = people.map((p) => ({
+    id: p.id, name: p.name, jobTitle: p.jobTitle, team: p.team?.name ?? "", manager: p.manager?.name ?? "", start: p.startDate ? ymd(p.startDate) : "", end: p.endDate ? ymd(p.endDate) : "",
+    months: p.startDate ? fullMonths(p.startDate, p.endDate && p.endDate < now ? p.endDate : now) : -1,
+    status: (!p.active || (p.endDate && p.endDate < now) ? "parti" : p.startDate && p.startDate > now ? "avenir" : "actif") as "actif" | "avenir" | "parti",
+    role: p.role, policy: p.policy, contract: p._count.documents > 0,
+  }));
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="card rise overflow-hidden" style={{ "--i": 1 } as React.CSSProperties}>
-        <form className="border-b border-line p-4">
-          <input type="hidden" name="vue" value="salaries" />
-          <input name="q" defaultValue={q} placeholder="Chercher un salarié…" className="input" />
-        </form>
-        <ul className="divide-y divide-line">
-          {people.map((p) => (
-            <li key={p.id}>
-              <Link href={`/rh/salaries/${p.id}`} className={`flex items-center gap-3 px-5 py-3 transition-colors hover:bg-page ${p.active ? "" : "opacity-50"}`}>
-                <Avatar name={p.name} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold">{p.name}</div>
-                  <div className="truncate text-[13px] text-muted">
-                    {[p.jobTitle, p.team?.name, p.manager ? `manager : ${p.manager.name}` : "sans manager"].filter(Boolean).join(" · ")}
-                  </div>
+    <>
+      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="card rise p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
+          <div className="flex flex-wrap gap-x-12 gap-y-3">
+            {[
+              { label: arriving.length ? `Effectif, dont ${arriving.length} à venir` : "Effectif", value: current.length + arriving.length, tone: "text-brand" },
+              { label: "Arrivées (3 mois)", value: hires, tone: "text-lagoon" },
+              { label: "Départs (3 mois)", value: leavers, tone: "text-hibiscus" },
+              { label: "Ancienneté moyenne", value: Math.round(average * 2) / 2, tone: "text-ink", unit: " ans" },
+            ].map((k) => (
+              <div key={k.label}>
+                <div className="text-[13px] text-muted">{k.label}</div>
+                <div className={`display text-[40px] leading-none ${k.tone}`}>
+                  <CountUp value={k.value} />
+                  {k.unit && <span className="text-xl">{k.unit}</span>}
                 </div>
-                <div className="hidden shrink-0 flex-wrap justify-end gap-1.5 sm:flex">
-                  {p.role !== "SALARIE" && <span className="badge-blue">{p.role === "ADMIN" ? "Admin" : "RH"}</span>}
-                  {p.policy === "STAGIAIRE" && <span className="badge-gray">Stagiaire</span>}
-                  {!p.startDate && p.policy !== "DIRECTION" && <span className="badge-amber">Date d'entrée manquante</span>}
-                  {p._count.documents === 0 && p.policy !== "DIRECTION" && <span className="badge-gray">Pas de contrat</span>}
-                  {!p.active && <span className="badge-gray">Inactif</span>}
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="card rise h-fit p-5" style={{ "--i": 2 } as React.CSSProperties}>
-        <h2 className="h2 mb-3">Ajouter un salarié</h2>
-        <ActionForm action={saveEmployee} submit="Ajouter" reset className="space-y-3">
+              </div>
+            ))}
+          </div>
+          <svg viewBox="0 0 600 96" className="mt-4 w-full" role="img" aria-label="Effectif sur les douze derniers mois">
+            <defs>
+              <linearGradient id="headcount" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="#0fa89b" stopOpacity="0.35" />
+                <stop offset="1" stopColor="#0fa89b" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <polygon points={`0,80 ${line} 600,80`} fill="url(#headcount)" />
+            <polyline points={line} fill="none" stroke="#0fa89b" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+            {points.map((p, i) => (
+              <g key={i}>
+                <circle cx={(i / 11) * 600} cy={y(p.value)} r="3" fill="#fff" stroke="#0fa89b" strokeWidth="2">
+                  <title>{`${p.label} : ${p.value}`}</title>
+                </circle>
+                <text x={Math.min(588, Math.max(12, (i / 11) * 600))} y="94" textAnchor="middle" fontSize="10" fill="#5e5269">
+                  {p.label}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </section>
+        <section className="card rise p-5 md:p-6" style={{ "--i": 2 } as React.CSSProperties}>
+          <h2 className="h2 mb-2">Ils arrivent bientôt</h2>
+          {arriving.length === 0 ? (
+            <p className="text-sm text-muted">Aucune arrivée prévue.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {arriving
+                .sort((a, b) => a.startDate!.getTime() - b.startDate!.getTime())
+                .slice(0, 5)
+                .map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/rh/salaries/${p.id}`} className="flex items-center gap-3 py-2 hover:text-brand">
+                      <Avatar name={p.name} size={32} />
+                      <span className="min-w-0 flex-1">
+                        <b className="block truncate text-sm">{p.name}</b>
+                        <span className="block truncate text-[12px] text-muted">{[p.jobTitle, p.team?.name].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      <span className="badge-blue">{formatDate(p.startDate!, false)}</span>
+                    </Link>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <EmployeesTable rows={rows} teams={teams.map((t) => t.name)} today={ymd(now)} />
+
+      <details className="card rise mt-6 p-5 md:p-6">
+        <summary className="h2 cursor-pointer list-none">+ Ajouter un salarié</summary>
+        <ActionForm action={saveEmployee} submit="Ajouter" reset className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" buttonClass="btn-primary self-end">
           <div>
             <label className="label">Prénom et nom</label>
             <input name="name" className="input" required />
@@ -313,14 +380,14 @@ async function EmployeesView({ q }: { q: string }) {
             </select>
           </div>
         </ActionForm>
-      </section>
-    </div>
+      </details>
+    </>
   );
 }
 
 async function DocumentsView() {
   const [people, counts, pending] = await Promise.all([
-    db.user.findMany({ where: { NOT: { email: { endsWith: "@demo.local" }, active: false } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], select: { id: true, name: true, active: true } }).then((list) => list.map((u) => ({ id: u.id, name: u.active ? u.name : `${u.name} (parti·e)` }))),
     db.document.groupBy({ by: ["kind"], where: { published: true }, _count: true }),
     db.document.findMany({ where: { published: false }, orderBy: [{ user: { name: "asc" } }, { createdAt: "asc" }], select: { id: true, kind: true, title: true, filename: true, userId: true, user: { select: { name: true } } } }),
   ]);

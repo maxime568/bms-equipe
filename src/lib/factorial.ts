@@ -23,6 +23,8 @@ export type ImportReport = {
   created: number;
   updated: number;
   deactivated: number;
+  /** Anciens salariés repris sans accès ni coordonnées, pour l'historique de l'effectif. */
+  former: number;
   demoRemoved: number;
   absences: number;
   skipped: Record<string, number>;
@@ -88,7 +90,7 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
   const absences = table(get("Absences détail"), "Absences détail");
   const sensitive = get("Données sensibles");
 
-  const report: ImportReport = { dataDate: options.dataDate.toISOString(), employees: 0, created: 0, updated: 0, deactivated: 0, demoRemoved: 0, absences: 0, skipped: {}, balancesYear: 0, balances: 0, aligned: [], warnings: [] };
+  const report: ImportReport = { dataDate: options.dataDate.toISOString(), employees: 0, created: 0, updated: 0, deactivated: 0, former: 0, demoRemoved: 0, absences: 0, skipped: {}, balancesYear: 0, balances: 0, aligned: [], warnings: [] };
   const skip = (reason: string) => (report.skipped[reason] = (report.skipped[reason] ?? 0) + 1);
 
   // --- Soldes : la photo la plus récente du fichier.
@@ -167,13 +169,20 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
       }
       report.employees = ids.size;
 
-      // Anciens salariés déjà connus de l'outil : leur compte est fermé.
+      // Anciens salariés : repris sans accès, sans coordonnées et sans manager. Ils servent à l'historique
+      // de l'effectif (arrivées, départs) et à ranger leurs documents. Un compte encore ouvert est fermé.
       for (const r of former) {
-        const known = await tx.user.findUnique({ where: { email: email(r[p.mail]) } });
-        if (known?.active) {
-          await tx.user.update({ where: { id: known.id }, data: { active: false, endDate: (p.end >= 0 ? day(r[p.end]) : null) ?? day(r[p.endContract]) ?? known.endDate } });
-          report.deactivated++;
-        }
+        const mail = email(r[p.mail]);
+        if (ids.has(mail)) continue;
+        const endDate = (p.end >= 0 ? day(r[p.end]) : null) ?? day(r[p.endContract]);
+        const teamName = at(r, p.team).split(",")[0].trim();
+        const team = teamName ? await tx.team.findUnique({ where: { name: teamName } }) : null;
+        const data = { name: `${at(r, p.first)} ${tidy(at(r, p.last))}`.trim(), jobTitle: (at(r, p.title) || at(r, p.job)).slice(0, 120), teamId: team?.id ?? null, startDate: day(r[p.start]), endDate, active: false, managerId: null };
+        const known = await tx.user.findUnique({ where: { email: mail } });
+        if (known?.active) report.deactivated++;
+        if (known) await tx.user.update({ where: { id: known.id }, data });
+        else await tx.user.create({ data: { email: mail, ...data } });
+        report.former++;
       }
 
       // --- Organigramme : le valideur des absences l'emporte sur le manager quand ils diffèrent.

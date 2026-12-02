@@ -56,7 +56,8 @@ Elles sont dans `src/lib/rules.ts`, testées dans `src/lib/rules.test.ts`, et r�
 
 Dans **Réglages › Reprise Factorial**, un administrateur dépose le classeur « export complet » et indique la date de l'export. L'outil reprend :
 
-- les salariés actifs (poste, équipe, dates, coordonnées) et l'organigramme ; le valideur des absences l'emporte sur le manager quand ils diffèrent ;
+- les salariés actifs (poste, équipe, dates, coordonnées) et l'organigramme ;
+- les anciens salariés, sans accès ni coordonnées, pour l'historique de l'effectif (arrivées, départs) ; le valideur des absences l'emporte sur le manager quand ils diffèrent ;
 - tout l'historique des absences, avec le nombre de jours de Factorial ;
 - les soldes de l'année : report, jours fériés travaillés, et un contrôle que le solde recalculé retombe sur celui de Factorial.
 
