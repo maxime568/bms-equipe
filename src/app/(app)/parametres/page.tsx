@@ -1,26 +1,28 @@
-import { deleteHoliday, saveHoliday, saveLeaveType, saveSettings } from "@/app/actions";
+import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings } from "@/app/actions";
 import { ActionButton, ActionForm } from "@/components/ActionForm";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { smtpConfigured } from "@/lib/email";
+import { formatStamp, lastImport } from "@/lib/factorial";
 import { formatDate, today as currentDay, utc } from "@/lib/rules";
 import { getSettings } from "@/lib/settings";
 
-const FIELDS: { key: "annualDays" | "carryOverMax" | "remoteDays" | "sickDays" | "sickCertificateAfter" | "internDaysPerMonth" | "reminderDays" | "firstYear"; label: string; hint: string }[] = [
+const FIELDS: { key: "annualDays" | "carryOverMax" | "remoteDays" | "sickDays" | "sickCertificateAfter" | "internDaysPerMonth" | "firstYear"; label: string; hint: string }[] = [
   { key: "annualDays", label: "Jours de congé par an", hint: "Crédités le 1er janvier, au prorata l'année d'arrivée et de départ." },
   { key: "carryOverMax", label: "Report maximum", hint: "Jours non pris qui passent sur l'année suivante." },
   { key: "remoteDays", label: "Jours de télétravail par an", hint: "Au prorata aussi." },
   { key: "sickDays", label: "Jours de maladie par an", hint: "Après 12 mois. Les jours non pris se cumulent." },
   { key: "sickCertificateAfter", label: "Certificat médical au-delà de", hint: "Nombre de jours d'arrêt sans certificat." },
   { key: "internDaysPerMonth", label: "Stagiaires : jours par mois", hint: "" },
-  { key: "reminderDays", label: "Relance du manager après", hint: "Jours sans réponse. 0 : pas de relance." },
   { key: "firstYear", label: "Première année gérée", hint: "Ses reports viennent de la reprise Factorial." },
 ];
 
 export default async function SettingsPage() {
   await requireUser(["ADMIN"]);
   const now = currentDay();
+  const imported = await lastImport();
+  const nowLocal = new Date(Date.now() + 4 * 3_600_000).toISOString().slice(0, 16);
   const [settings, holidays, types, logs] = await Promise.all([
     getSettings(),
     db.holiday.findMany({ where: { date: { gte: utc(now.getUTCFullYear(), 0, 1) } }, orderBy: { date: "asc" } }),
@@ -30,6 +32,42 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Réglages" subtitle="Toutes les règles se changent ici, sans toucher au code." />
+      <section className="card rise mb-6 p-5 md:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 className="h2 mb-1">Reprise Factorial</h2>
+            <p className="text-sm text-muted">
+              Dépose le classeur « export complet » de Factorial. Les salariés, l'organigramme, les soldes et l'historique sont mis à jour. Tu peux relancer la reprise autant de fois que tu veux : ce qui a été saisi dans BMS Team n'est jamais écrasé.
+            </p>
+            {imported ? (
+              <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+                <b>Données Factorial du {formatStamp(imported.at)}.</b>
+                {imported.report && (
+                  <>
+                    {" "}
+                    {imported.report.employees} salariés, {imported.report.absences} absences, {imported.report.balances} soldes {imported.report.balancesYear}.
+                    {imported.report.aligned.length > 0 && ` ${imported.report.aligned.length} solde(s) recalé(s) d'un demi-jour sur Factorial (arrondi du prorata) : ${imported.report.aligned.map((a) => `${a.name} ${a.delta > 0 ? "+" : ""}${a.delta.toLocaleString("fr-FR")}`).join(", ")}.`}
+                    {Object.entries(imported.report.skipped).length > 0 && ` Lignes non reprises : ${Object.entries(imported.report.skipped).map(([k, v]) => `${v} × ${k}`).join(" ; ")}.`}
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900">Aucune reprise pour l'instant. La première supprime les comptes de démonstration.</p>
+            )}
+          </div>
+          <ActionForm action={importFromFactorial} submit="Lancer la reprise" pendingLabel="Reprise en cours…" className="grid w-full max-w-sm gap-2">
+            <label className="label !mb-0" htmlFor="imp-file">
+              Classeur Factorial (.xlsx)
+            </label>
+            <input id="imp-file" name="file" type="file" accept=".xlsx" required className="input text-sm file:mr-3 file:rounded-full file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:text-[13px] file:font-semibold" />
+            <label className="label !mb-0" htmlFor="imp-stamp">
+              Date et heure de l'export
+            </label>
+            <input id="imp-stamp" name="stamp" type="datetime-local" defaultValue={nowLocal} className="input" />
+          </ActionForm>
+        </div>
+      </section>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card rise p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
           <h2 className="h2 mb-4">Règles de congés</h2>

@@ -73,4 +73,4 @@ export function Empty({ children, emoji = "🌴" }: { children: React.ReactNode;
 }
 
 /** Nombre de jours, à la française : 1,5. */
-export const fr = (n: number) => (Math.round(n * 2) / 2).toLocaleString("fr-FR");
+export const fr = (n: number) => (Math.round(n * 2) / 2 || 0).toLocaleString("fr-FR");

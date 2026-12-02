@@ -2,9 +2,10 @@
 
 import type { Counter, DayPart, DocKind, Policy, Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { canSeeDetails, isHR, requireUser, teamOf, type CurrentUser } from "@/lib/auth";
+import { isHR, requireUser, teamOf, type CurrentUser } from "@/lib/auth";
 import { summaryFor } from "@/lib/balances";
-import { encrypt } from "@/lib/crypto";
+import { encrypt, seal } from "@/lib/crypto";
+import { importFactorial } from "@/lib/factorial";
 import { db } from "@/lib/db";
 import { audit, notify } from "@/lib/email";
 import { getFile, safeMimeType, validateFile } from "@/lib/files";
@@ -104,7 +105,9 @@ export async function createRequest(form: FormData): Promise<Result> {
 
   // Le salarié peut désigner un valideur remplaçant, par exemple quand son manager est en congé.
   const delegateId = text(form, "delegateId");
-  const delegate = delegateId && delegateId !== target.id ? await db.user.findFirst({ where: { id: delegateId, active: true } }) : null;
+  // Seul un manager ou la RH peut être choisi : on ne fait pas valider ses congés par un collègue de son choix.
+  const delegate = delegateId && delegateId !== target.id ? await db.user.findFirst({ where: { id: delegateId, active: true, OR: [{ reports: { some: { active: true } } }, { role: { in: ["ADMIN", "RH"] } }] } }) : null;
+  if (delegateId && delegateId !== target.id && !delegate) return fail("Ce remplaçant ne peut pas valider de congés : choisis un manager.");
   const approverId = delegate?.id ?? target.managerId;
   const onBehalf = target.id !== actor.id;
   const auto = !type.needsApproval || target.policy === "DIRECTION" || !approverId || onBehalf;
@@ -227,7 +230,7 @@ export async function saveProfile(form: FormData): Promise<Result> {
   if ([phone, emergencyPhone].some((p) => p && !/^[+0-9 ().-]{6,}$/.test(p))) return fail("Numéro de téléphone invalide.");
   await db.user.update({
     where: { id: actor.id },
-    data: { phone, address: text(form, "address").slice(0, 300), birthDate, showBirthday: form.get("showBirthday") === "on", emergencyName: text(form, "emergencyName").slice(0, 120), emergencyPhone },
+    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("showBirthday") === "on", emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };
@@ -279,6 +282,9 @@ export async function saveEmployee(form: FormData): Promise<Result> {
   const role = actor.role === "ADMIN" && ["ADMIN", "RH", "SALARIE"].includes(text(form, "role")) ? { role: text(form, "role") as Role } : {};
   const other = await db.user.findUnique({ where: { email } });
   if (other && other.id !== id) return fail("Cette adresse e-mail est déjà utilisée.");
+  const current = id ? await db.user.findUnique({ where: { id } }) : null;
+  if (id && !current) return fail("Salarié introuvable.");
+  if (current?.role === "ADMIN" && actor.role !== "ADMIN") return fail("Seul un administrateur peut modifier la fiche d'un administrateur.");
   if (id) {
     if (id === actor.id && "role" in role && role.role !== "ADMIN") return fail("Tu ne peux pas retirer tes propres droits d'administrateur.");
     await db.user.update({ where: { id }, data: { ...data, ...role } });
@@ -358,11 +364,20 @@ export async function saveLeaveType(form: FormData): Promise<Result> {
   return { ok: true, message: "Type d'absence enregistré." };
 }
 
-/** Détail d'un jour dans le calendrier d'équipe : le type n'est renvoyé que si on a le droit de le voir. */
-export async function whoIsOut(day: string) {
-  const actor = await requireUser();
-  const date = parseYmd(day);
-  if (!date) return [];
-  const rows = await db.leaveRequest.findMany({ where: { status: "APPROUVEE", startDate: { lte: date }, endDate: { gte: date } }, include: { user: { select: { id: true, name: true } }, type: true }, orderBy: { user: { name: "asc" } } });
-  return Promise.all(rows.map(async (r) => ({ name: r.user.name, label: (await canSeeDetails(actor, r.user.id)) ? r.type.name : r.type.counter === "TELETRAVAIL" ? "Télétravail" : "Absent·e" })));
+/** Reprise des données Factorial par un administrateur. Le fichier est lu puis oublié : il n'est jamais enregistré. */
+export async function importFromFactorial(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  const file = getFile(form, "file");
+  if (!file) return fail("Choisis le classeur exporté de Factorial.");
+  if (file.size > 8 * 1024 * 1024 || !file.name.toLowerCase().endsWith(".xlsx")) return fail("Le fichier doit être un classeur .xlsx de moins de 8 Mo.");
+  const stamp = text(form, "stamp");
+  const dataDate = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(stamp) ? new Date(`${stamp}:00+04:00`) : new Date();
+  if (Number.isNaN(dataDate.getTime()) || dataDate > new Date(Date.now() + 3_600_000)) return fail("La date de l'export est invalide.");
+  try {
+    const report = await importFactorial(Buffer.from(await file.arrayBuffer()), { dataDate, actor: actor.email });
+    refresh();
+    return { ok: true, celebrate: true, message: `Reprise terminée : ${report.employees} salariés, ${report.absences} absences, ${report.balances} soldes.` };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "La reprise a échoué. Rien n'a été modifié.");
+  }
 }

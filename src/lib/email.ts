@@ -21,6 +21,7 @@ export async function notify(to: string | null | undefined, subject: string, lin
   // Les comptes de démonstration n'ont pas de vraie boîte : on n'essaie jamais de leur écrire.
   if (!to) return;
   const body = [...lines, "", `Ouvrir BMS Team : ${appUrl()}${path}`].join("\n");
+  subject = subject.replace(/[\r\n]+/g, " ").slice(0, 200);
   const log = await db.emailLog.create({ data: { to, subject, body } });
   if (to.endsWith("@demo.local") || !(await mailLive())) return;
   try {

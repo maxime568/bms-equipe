@@ -144,7 +144,6 @@ model LeaveRequest {
   decidedBy    User?         @relation("RequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   decidedAt    DateTime?
   decisionNote String        @default("")
-  remindedAt   DateTime?
   /// OUTIL ou FACTORIAL (historique repris).
   source       String        @default("OUTIL")
   createdAt    DateTime      @default(now())
@@ -170,6 +169,8 @@ model Credit {
   approverId String?
   approver   User?         @relation("CreditApprover", fields: [approverId], references: [id], onDelete: SetNull)
   decidedAt  DateTime?
+  /// OUTIL ou FACTORIAL (remplacé à chaque nouvelle reprise).
+  source     String        @default("OUTIL")
   createdAt  DateTime      @default(now())
 
   @@index([userId, year])

@@ -1,4 +1,4 @@
-import type { Counter, Policy } from "@prisma/client";
+import type { Counter, Policy, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { leaveBalances, remoteEntitlement, sickAccrued, today, type Person, type Rules } from "./rules";
 
@@ -18,14 +18,14 @@ type Bucket = { approved: number; pending: number };
 const empty = (): Bucket => ({ approved: 0, pending: 0 });
 
 /** Soldes de congés, de télétravail et de maladie d'un groupe de salariés pour une année. */
-export async function summaries(users: UserLite[], year: number, rules: Rules): Promise<Map<string, Summary>> {
+export async function summaries(users: UserLite[], year: number, rules: Rules, client: Prisma.TransactionClient = db): Promise<Map<string, Summary>> {
   const ids = users.map((u) => u.id);
   const [requests, credits] = await Promise.all([
-    db.leaveRequest.findMany({
+    client.leaveRequest.findMany({
       where: { userId: { in: ids }, status: { in: ["APPROUVEE", "EN_ATTENTE"] }, type: { counter: { not: "AUCUN" } } },
       select: { userId: true, startDate: true, endDate: true, days: true, daysFirstYear: true, status: true, type: { select: { counter: true } } },
     }),
-    db.credit.findMany({ where: { userId: { in: ids }, status: "APPROUVEE" }, select: { userId: true, counter: true, kind: true, year: true, days: true } }),
+    client.credit.findMany({ where: { userId: { in: ids }, status: "APPROUVEE" }, select: { userId: true, counter: true, kind: true, year: true, days: true } }),
   ]);
 
   // Jours par salarié, par compteur et par année.

@@ -34,15 +34,24 @@ if (devLoginEnabled) {
       credentials: { email: { label: "Email", type: "email" }, password: { label: "Mot de passe", type: "password" } },
       async authorize(credentials) {
         const email = credentials?.email?.trim().toLowerCase();
-        // La connexion de démonstration ne donne accès qu'aux comptes fictifs, jamais à un vrai compte BMS.
-        if (!email || !email.endsWith("@demo.local")) return null;
-        if (demoPasswordRequired && credentials?.password !== process.env.DEMO_PASSWORD) return null;
+        if (!email) return null;
+        if (process.env.NODE_ENV === "production") {
+          // En ligne, la démonstration ne donne accès qu'aux comptes fictifs, et elle se ferme d'elle-même
+          // dès que la base contient de vrais salariés : ils passent alors tous par Google.
+          if (!email.endsWith("@demo.local") || (await hasRealUsers())) return null;
+          if (!demoPasswordRequired || credentials?.password !== process.env.DEMO_PASSWORD) return null;
+        }
         const user = await db.user.findUnique({ where: { email } });
         if (!user || !user.active) return null;
         return { id: user.id, email: user.email, name: user.name };
       },
     }),
   );
+}
+
+/** Vrai dès que la base contient au moins un compte qui n'est pas un compte de démonstration. */
+export async function hasRealUsers() {
+  return (await db.user.count({ where: { NOT: { email: { endsWith: "@demo.local" } } } })) > 0;
 }
 
 export const authOptions: NextAuthOptions = {

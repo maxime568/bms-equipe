@@ -12,9 +12,9 @@ Même base technique et même design que BMS Talent : Next.js 15, TypeScript, Ta
 | **À valider** | Demandes de l'équipe : solde après la demande, collègues absents sur la période, Approuver ou Refuser |
 | **Calendrier d'équipe** | Qui est absent, par mois et par équipe. Le type d'absence n'est visible que par le manager et la RH |
 | **Organigramme** | Qui rend compte à qui, et par équipe. Il route les validations |
-| **Mes documents** | Contrat et avenants déposés par la RH, justificatifs joints aux absences |
-| **Vue RH** | Absences du mois, soldes, projection de fin d'année, banque maladie, fiches salariés, messages, export Excel |
-| **Réglages** | Toutes les règles (jours par an, report, télétravail, maladie, relance), jours fériés, types d'absence, envoi des e-mails, journal |
+| **Mon profil** | Poste, équipe, manager, dates, contrat et avenants déposés par la RH, justificatifs, coordonnées et contact d'urgence |
+| **Vue RH** | Absences du mois, soldes, projection de fin d'année, banque maladie, fiches salariés, espace de chaque salarié tel qu'il le voit, messages, export Excel |
+| **Réglages** | Reprise Factorial, toutes les règles (jours par an, report, télétravail, maladie), jours fériés, types d'absence, envoi des e-mails, journal |
 
 ## Règles intégrées
 
@@ -33,14 +33,33 @@ Elles sont dans `src/lib/rules.ts`, testées dans `src/lib/rules.test.ts`, et r�
 
 ## Confidentialité et sécurité
 
-- **Aucune donnée de salarié dans le dépôt.** Le jeu de démonstration est fictif. `.gitignore` bloque `data/`, les fichiers Excel et CSV, et les `.env`.
-- **Aucun salaire dans l'outil.**
-- **Documents chiffrés** (AES-256-GCM) avant d'être écrits en base, avec une clé connue de l'application seulement (`DOCUMENTS_KEY`).
-- **Droits vérifiés côté serveur** à chaque action : un salarié voit les siens, un manager son équipe, la RH tout. Les certificats et les contrats ne sont jamais visibles par le manager.
-- **Journal** des validations, ajustements, exports et documents ouverts par la RH.
-- **Connexion** Google limitée au domaine BMS ; un compte doit exister et être actif. Session de 12 heures.
+- **Aucune donnée de salarié dans le dépôt.** Le jeu de démonstration est fictif. `.gitignore` bloque `data/`, les fichiers Excel et CSV, et les `.env`. La reprise Factorial se fait en déposant le fichier dans l'outil : il est lu, puis oublié.
+- **Aucun salaire dans l'outil**, ni IBAN, ni numéro d'identité. De l'onglet « Données sensibles » de Factorial, seule la date de naissance est lue.
+- **Chiffrement** (AES-256-GCM, clé `DOCUMENTS_KEY` connue de l'application seulement) : contrats, avenants, certificats médicaux, téléphone, adresse et contact d'urgence. Une copie de la base ne suffit pas pour les lire.
+- **Droits vérifiés côté serveur** à chaque page et à chaque action :
+  - un salarié voit ses données ; un manager voit les absences de son équipe ; la RH et les administrateurs voient tout ;
+  - contrats, certificats, coordonnées et banque maladie ne sont jamais visibles par le manager ;
+  - le calendrier d'équipe montre « Absent·e » sans le motif à ceux qui n'ont pas le droit de le voir ;
+  - seul un administrateur donne les droits RH ou administrateur, et modifie la fiche d'un administrateur ;
+  - un valideur remplaçant doit être un manager ou la RH.
+- **Journal** : validations, ajustements, exports, reprises, fiches et espaces de salariés consultés par la RH, documents ouverts.
+- **Connexion** Google limitée au domaine BMS ; le compte doit exister et être actif (un départ coupe l'accès à la requête suivante). Session de 12 heures.
+- **Démonstration** : la connexion par mot de passe ne donne accès qu'aux comptes fictifs, et elle se ferme d'elle-même dès que la base contient de vrais salariés.
+- **Navigateur** : politique de contenu stricte, aucune inclusion dans une autre page, HTTPS imposé ; les fichiers servis sont isolés (`sandbox`) et leur type vient de leur signature, pas du nom envoyé.
 - **Base de données** sans accès depuis Internet (`ipAllowList: []`).
-- **E-mails** : rien ne part tant qu'un administrateur n'a pas coché l'envoi dans Réglages. Les messages sont enregistrés dans Vue RH › Messages.
+- **E-mails** : rien ne part tant qu'un administrateur n'a pas coché l'envoi dans Réglages.
+
+À faire avant d'ouvrir à toute l'entreprise : sauvegardes de la base vérifiées, et une relecture par l'IT.
+
+## Reprise depuis Factorial
+
+Dans **Réglages › Reprise Factorial**, un administrateur dépose le classeur « export complet » et indique la date de l'export. L'outil reprend :
+
+- les salariés actifs (poste, équipe, dates, coordonnées) et l'organigramme ; le valideur des absences l'emporte sur le manager quand ils diffèrent ;
+- tout l'historique des absences, avec le nombre de jours de Factorial ;
+- les soldes de l'année : report, jours fériés travaillés, et un contrôle que le solde recalculé retombe sur celui de Factorial.
+
+La reprise peut être relancée pendant toute la période en parallèle : ce qui venait de Factorial est remplacé, ce qui a été saisi dans BMS Team n'est jamais touché. Les demandes encore en attente de validation dans Factorial ne sont pas dans l'export : elles arrivent à la reprise suivante, une fois validées.
 
 ## Lancer en local
 
@@ -57,10 +76,10 @@ Vérifications : `npm test` (règles), `npm run typecheck`, `npm run lint`, `nod
 ## Mettre en ligne sur Render
 
 1. Dans Render : **New › Blueprint**, choisir ce dépôt. `render.yaml` crée l'application, la base et la tâche quotidienne.
-2. Renseigner `DEMO_PASSWORD` : la démonstration (salariés fictifs) est alors accessible avec ce mot de passe.
-3. Passage en réel : créer l'ID client OAuth Google, renseigner `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAILS` et `NEXTAUTH_URL`, puis mettre `DEV_LOGIN` à `false`.
+2. Render demande quatre valeurs : `NEXTAUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (ID client OAuth du projet Google Cloud de BMS, avec l'URI de redirection `<NEXTAUTH_URL>/api/auth/callback/google`) et `ADMIN_EMAILS`.
+3. Se connecter avec Google, puis lancer la reprise dans **Réglages › Reprise Factorial**.
 
 ## À venir
 
-- Reprise depuis Factorial : salariés, managers, soldes, reports et historique des absences.
+- Dépôt groupé des contrats (1 749 documents dans Factorial, téléchargeables par lots de 100).
 - Un mois en parallèle de Factorial, puis coupure.

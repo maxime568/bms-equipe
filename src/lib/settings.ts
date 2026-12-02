@@ -12,8 +12,6 @@ export const SETTING_DEFAULTS = {
   firstYear: String(DEFAULT_RULES.firstYear),
   /** Certificat médical demandé au-delà de ce nombre de jours d'arrêt. */
   sickCertificateAfter: "3",
-  /** Relance du manager après ce nombre de jours sans réponse. 0 : pas de relance. */
-  reminderDays: "0",
   /** Envoi réel des e-mails. Tant que ce réglage vaut 0, les messages sont seulement enregistrés. */
   mailEnabled: "0",
 } as const;

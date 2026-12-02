@@ -26,48 +26,34 @@ services:
       # Clé de chiffrement des documents (contrats, certificats). À ne jamais changer une fois des documents déposés.
       - key: DOCUMENTS_KEY
         generateValue: true
-      - key: CRON_SECRET
-        generateValue: true
       - key: ALLOWED_EMAIL_DOMAIN
         value: bms-inter.com
       - key: MAIL_FROM
         value: BMS Team <rh@bms-inter.com>
 
-      # --- Phase de démonstration : salariés fictifs et connexion par mot de passe partagé.
-      # Pour passer en réel : voir le README, puis mettre DEV_LOGIN à false.
-      - key: SEED_DEMO_ON_EMPTY
-        value: "true"
-      - key: DEV_LOGIN
-        value: "true"
-      - key: DEMO_PASSWORD
+      # --- À renseigner à la création du service (Render les demande) :
+      # Adresse publique de l'outil, sans barre finale (ex. https://bms-team.onrender.com).
+      - key: NEXTAUTH_URL
+        sync: false
+      # Connexion Google : ID client OAuth du projet Google Cloud de BMS.
+      # URI de redirection à y déclarer : <NEXTAUTH_URL>/api/auth/callback/google
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Premiers administrateurs, créés à leur première connexion (adresses séparées par des virgules).
+      - key: ADMIN_EMAILS
         sync: false
 
-      # À ajouter dans l'onglet Environment au passage en réel :
-      #   NEXTAUTH_URL                              adresse publique de l'outil
-      #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET    connexion Google
-      #   ADMIN_EMAILS                              premiers administrateurs
-      #   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD   envoi des e-mails (inactif tant qu'il n'est pas activé dans Réglages)
+      # La connexion de démonstration reste fermée. Elle ne sert qu'à montrer l'outil sur des salariés fictifs,
+      # et se coupe d'elle-même dès que la base contient de vrais comptes.
+      - key: DEV_LOGIN
+        value: "false"
+      - key: SEED_DEMO_ON_EMPTY
+        value: "false"
 
-  # Tâche quotidienne : relance des managers, si le réglage est activé.
-  - type: cron
-    name: bms-team-taches
-    runtime: node
-    region: frankfurt
-    plan: 0.5c-512mb
-    branch: claude/nice-rubin-1wulzs
-    schedule: "0 5 * * 1-5"
-    buildCommand: "true"
-    startCommand: node scripts/cron.mjs
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: APP_URL
-        value: https://bms-team.onrender.com
-      - key: CRON_SECRET
-        fromService:
-          name: bms-team
-          type: web
-          envVarKey: CRON_SECRET
+      # Plus tard, pour l'envoi des e-mails (inactif tant qu'il n'est pas coché dans Réglages) :
+      #   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
 
 databases:
   - name: bms-team-db

@@ -3,6 +3,7 @@
  * Avec --demo : une entreprise fictive pour essayer l'outil. Aucune donnée réelle de salarié ici.
  */
 import { PrismaClient, type DayPart, type Policy, type Role } from "@prisma/client";
+import { seal } from "../src/lib/crypto";
 import { DEFAULT_RULES, addDays, countDays, today, utc } from "../src/lib/rules";
 
 const db = new PrismaClient();
@@ -94,7 +95,7 @@ async function demo() {
   const base = today();
   for (const [i, name] of ["Nitish Beeharry", "Chloé Martin", "Yash Ramdin", "Inès Caron", "Kevin Appadoo"].entries()) {
     const day = addDays(base, [0, 3, 9, 16, 24][i]);
-    await db.user.update({ where: { id: ids.get(name)! }, data: { birthDate: utc(1988 + i * 2, day.getUTCMonth(), day.getUTCDate()), showBirthday: true, phone: `+230 5${700 + i} 00${10 + i}`, emergencyName: "Contact fictif", emergencyPhone: `+230 5${800 + i} 00${20 + i}` } });
+    await db.user.update({ where: { id: ids.get(name)! }, data: { birthDate: utc(1988 + i * 2, day.getUTCMonth(), day.getUTCDate()), showBirthday: true, phone: seal(`+230 5${700 + i} 00${10 + i}`), emergencyName: seal("Contact fictif"), emergencyPhone: seal(`+230 5${800 + i} 00${20 + i}`) } });
   }
   const types = Object.fromEntries((await db.leaveType.findMany()).map((t) => [t.code, t.id]));
   const now = today();

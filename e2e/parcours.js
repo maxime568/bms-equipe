@@ -85,6 +85,17 @@ async function pose(page, { type, first, last, file, months = 2 }) {
   const xlsx = await hr.request.get(`${BASE}/rh/export`);
   check(xlsx.status() === 200 && (await xlsx.body()).length > 3000, "la RH télécharge l'export Excel");
 
+  // 5 bis. Seule la RH ouvre la fiche ou l'espace d'un salarié.
+  await hr.goto(`${BASE}/rh?vue=salaries`);
+  const fiche = await hr.getByRole("link", { name: /Nitish Beeharry/ }).first().getAttribute("href");
+  await lea.goto(`${BASE}${fiche}`);
+  check(new URL(lea.url()).pathname === "/", "une salariée ne peut pas ouvrir la fiche d'un collègue");
+  await lea.goto(`${BASE}${fiche}/espace`);
+  check(new URL(lea.url()).pathname === "/", "ni voir son espace");
+  await hr.goto(`${BASE}${fiche}/espace`);
+  check(await hr.getByText(/Tu vois l'espace de Nitish Beeharry/).isVisible(), "la RH voit l'espace du salarié tel qu'il le voit");
+  check((await hr.getByRole("button", { name: /Poser une absence/ }).count()) === 0, "sans pouvoir agir à sa place depuis cet écran");
+
   // 6. Aucun e-mail n'est parti : tout est seulement enregistré.
   await hr.goto(`${BASE}/rh?vue=messages`);
   check(await hr.getByText("Aucun message ne part.").isVisible(), "mode essai : les messages sont enregistrés, pas envoyés");

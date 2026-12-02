@@ -9,6 +9,14 @@ const security = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// En ligne : scripts, styles et images de l'outil seulement, aucune inclusion dans une autre page.
+if (process.env.NODE_ENV === "production") {
+  security.push({
+    key: "Content-Security-Policy",
+    value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://bms-inter.com; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; base-uri 'self'; object-src 'none'",
+  });
+}
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {

@@ -8,7 +8,9 @@ import { RequestRow } from "@/components/RequestRow";
 import { Avatar, fr } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { summaryFor } from "@/lib/balances";
+import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { audit } from "@/lib/email";
 import { dayMarks, dialogData } from "@/lib/queries";
 import { formatDate, today as currentDay, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
@@ -18,6 +20,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const person = await db.user.findUnique({ where: { id }, include: { team: true, manager: { select: { name: true } } } });
   if (!person) notFound();
+  // Ouvrir la fiche d'un salarié laisse une trace : qui a regardé quoi.
+  if (person.id !== actor.id) await audit(actor.email, "Fiche salarié consultée", person.email);
   const now = currentDay();
   const year = now.getUTCFullYear();
   const ctx = await loadContext();
@@ -53,7 +57,12 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             <p className="mt-1.5 text-[15px] text-muted">{[person.jobTitle, person.team?.name, person.manager ? `manager : ${person.manager.name}` : "sans manager"].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
-        <RequestDialog types={dialog.types} people={[]} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={null} taken={taken} forUser={{ id: person.id, name: person.name }} label="Poser une absence pour lui ou elle" />
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/rh/salaries/${person.id}/espace`} className="btn-secondary">
+            👁 Voir son espace
+          </Link>
+          <RequestDialog types={dialog.types} people={[]} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={null} taken={taken} forUser={{ id: person.id, name: person.name }} label="Poser une absence pour lui ou elle" />
+        </div>
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -206,10 +215,10 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         <p className="mb-3 text-[13px] text-muted">Remplies par le salarié dans son profil. Visibles par la RH seulement.</p>
         <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {[
-            ["Téléphone", person.phone],
+            ["Téléphone", unseal(person.phone)],
             ["Date de naissance", person.birthDate ? formatDate(person.birthDate) : ""],
-            ["Adresse", person.address],
-            ["En cas d'urgence", [person.emergencyName, person.emergencyPhone].filter(Boolean).join(" · ")],
+            ["Adresse", unseal(person.address)],
+            ["En cas d'urgence", [unseal(person.emergencyName), unseal(person.emergencyPhone)].filter(Boolean).join(" · ")],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-[13px] text-muted">{label}</dt>

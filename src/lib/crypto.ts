@@ -30,3 +30,18 @@ export function decrypt(stored: Uint8Array): Uint8Array<ArrayBuffer> {
   decipher.setAuthTag(buffer.subarray(16, 32));
   return new Uint8Array(Buffer.concat([decipher.update(buffer.subarray(32)), decipher.final()]));
 }
+
+/** Chiffre un champ texte (téléphone, adresse, contact d'urgence). Une valeur vide reste vide. */
+export function seal(value: string) {
+  return value ? `enc:${Buffer.from(encrypt(Buffer.from(value, "utf8"))).toString("base64")}` : "";
+}
+
+/** Relit un champ chiffré. Une valeur illisible (clé changée) s'affiche vide plutôt que de bloquer la page. */
+export function unseal(stored: string) {
+  if (!stored.startsWith("enc:")) return stored;
+  try {
+    return Buffer.from(decrypt(Buffer.from(stored.slice(4), "base64"))).toString("utf8");
+  } catch {
+    return "";
+  }
+}

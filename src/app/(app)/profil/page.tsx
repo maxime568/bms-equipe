@@ -4,6 +4,7 @@ import { DocumentList } from "@/components/DocumentList";
 import { Gauge } from "@/components/Gauge";
 import { Avatar } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { profileCompletion } from "@/lib/profile";
 import { formatDate, fullMonths, today as currentDay, ymd } from "@/lib/rules";
@@ -110,7 +111,7 @@ export default async function ProfilePage() {
               <label className="label" htmlFor="phone">
                 Téléphone
               </label>
-              <input id="phone" name="phone" type="tel" defaultValue={user.phone} className="input" placeholder="+230 5…" autoComplete="tel" />
+              <input id="phone" name="phone" type="tel" defaultValue={unseal(user.phone)} className="input" placeholder="+230 5…" autoComplete="tel" />
             </div>
             <div>
               <label className="label" htmlFor="birthDate">
@@ -122,7 +123,7 @@ export default async function ProfilePage() {
               <label className="label" htmlFor="address">
                 Adresse
               </label>
-              <input id="address" name="address" defaultValue={user.address} className="input" autoComplete="street-address" />
+              <input id="address" name="address" defaultValue={unseal(user.address)} className="input" autoComplete="street-address" />
             </div>
             <label className="flex items-start gap-2 rounded-2xl bg-brand-soft p-3.5 text-sm sm:col-span-2">
               <input type="checkbox" name="showBirthday" defaultChecked={user.showBirthday} className="mt-0.5 size-4 accent-brand" />
@@ -137,13 +138,13 @@ export default async function ProfilePage() {
               <label className="label" htmlFor="emergencyName">
                 Nom et lien (ex. Marie, ma sœur)
               </label>
-              <input id="emergencyName" name="emergencyName" defaultValue={user.emergencyName} className="input" />
+              <input id="emergencyName" name="emergencyName" defaultValue={unseal(user.emergencyName)} className="input" />
             </div>
             <div>
               <label className="label" htmlFor="emergencyPhone">
                 Son téléphone
               </label>
-              <input id="emergencyPhone" name="emergencyPhone" type="tel" defaultValue={user.emergencyPhone} className="input" />
+              <input id="emergencyPhone" name="emergencyPhone" type="tel" defaultValue={unseal(user.emergencyPhone)} className="input" />
             </div>
             <div className="sm:col-span-2" />
           </ActionForm>
