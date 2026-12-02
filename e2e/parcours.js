@@ -63,9 +63,9 @@ async function pose(page, { type, first, last, file, months = 2 }) {
   writeFileSync(pdf, "%PDF-1.4\n% certificat de test\n");
   await pose(lea, { type: "Arrêt maladie", first: 9, last: 10, file: pdf });
   await lea.waitForTimeout(800);
-  await lea.goto(`${BASE}/documents`);
+  await lea.goto(`${BASE}/profil`);
   const link = await lea.getByRole("link", { name: "Ouvrir" }).first().getAttribute("href");
-  check(Boolean(link), "le certificat est rangé dans « Mes justificatifs »");
+  check(Boolean(link), "le certificat est rangé dans « Mon profil › Mes justificatifs »");
 
   // 4. Confidentialité : le manager ne peut pas ouvrir le certificat, la RH oui, un visiteur non connecté non plus.
   const asManager = await yash.request.get(`${BASE}${link}`);

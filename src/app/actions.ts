@@ -216,6 +216,23 @@ export async function decideCredit(id: string, approve: boolean): Promise<Result
   return { ok: true, celebrate: approve, message: approve ? "Validé, le jour est ajouté." : "Déclaration refusée." };
 }
 
+/** Coordonnées que chacun remplit pour lui-même. */
+export async function saveProfile(form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  const birth = text(form, "birthDate");
+  const birthDate = birth ? parseYmd(birth) : null;
+  if (birth && (!birthDate || birthDate > today() || birthDate.getUTCFullYear() < 1930)) return fail("Date de naissance invalide.");
+  const phone = text(form, "phone").slice(0, 40);
+  const emergencyPhone = text(form, "emergencyPhone").slice(0, 40);
+  if ([phone, emergencyPhone].some((p) => p && !/^[+0-9 ().-]{6,}$/.test(p))) return fail("Numéro de téléphone invalide.");
+  await db.user.update({
+    where: { id: actor.id },
+    data: { phone, address: text(form, "address").slice(0, 300), birthDate, showBirthday: form.get("showBirthday") === "on", emergencyName: text(form, "emergencyName").slice(0, 120), emergencyPhone },
+  });
+  refresh();
+  return { ok: true, message: "Profil enregistré." };
+}
+
 /* ---------------------------------------------------------------- RH */
 
 export async function addAdjustment(form: FormData): Promise<Result> {

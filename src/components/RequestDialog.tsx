@@ -328,12 +328,12 @@ function RequestForm({ types, holidays, lastWednesdayOff, today, managerName, pe
 }
 
 /** Jour férié travaillé : le salarié le déclare, son manager valide, un jour de congé s'ajoute au solde. */
-export function HolidayWorkedDialog({ holidays }: { holidays: { date: string; name: string }[] }) {
+export function HolidayWorkedDialog({ holidays, className = "btn-secondary" }: { holidays: { date: string; name: string }[]; className?: string }) {
   const [open, setOpen] = useState(false);
   const { pending, run } = useAction();
   return (
     <>
-      <button type="button" className="btn-secondary" onClick={() => setOpen(true)}>
+      <button type="button" className={className} onClick={() => setOpen(true)}>
         J'ai travaillé un jour férié
       </button>
       {open && (

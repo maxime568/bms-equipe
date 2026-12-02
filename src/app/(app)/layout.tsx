@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(validates ? [{ href: "/validations", label: "À valider", short: "Valider", icon: "check", count: toValidate } as NavItem] : []),
     { href: "/calendrier", label: "Calendrier d'équipe", short: "Équipe", icon: "calendar" },
     { href: "/organigramme", label: "Organigramme", short: "Orga", icon: "org" },
-    { href: "/documents", label: "Mes documents", short: "Docs", icon: "doc" },
+    { href: "/profil", label: "Mon profil", short: "Profil", icon: "user" },
     ...(hr ? [{ href: "/rh", label: "Vue RH", short: "RH", icon: "chart" } as NavItem] : []),
     ...(user.role === "ADMIN" ? [{ href: "/parametres", label: "Réglages", icon: "settings" } as NavItem] : []),
   ];

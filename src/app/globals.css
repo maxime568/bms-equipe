@@ -346,3 +346,34 @@ button.day:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Bandeau d'accueil : dégradé prune et halos de couleur qui dérivent lentement. */
+.hero {
+  background: radial-gradient(120% 140% at 0% 0%, #5b2a76 0%, #4a2260 45%, #23142f 100%);
+}
+.blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(64px);
+  opacity: 0.5;
+  animation: drift 16s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes drift {
+  to {
+    transform: translate3d(48px, -32px, 0) scale(1.18);
+  }
+}
+.glass {
+  background: rgb(255 255 255 / 12%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+}
+.glass:hover {
+  background: rgb(255 255 255 / 20%);
+}
+.float-card {
+  box-shadow: 0 24px 48px -28px rgb(35 20 47 / 45%);
+}

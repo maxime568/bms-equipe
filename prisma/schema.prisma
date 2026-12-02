@@ -73,6 +73,14 @@ model User {
   endDate    DateTime? @db.Date
   /// Salaire de base jusqu'à 600 000 Rs par an : les congés non pris doivent être payés (Workers' Rights Act).
   wraCovered Boolean   @default(false)
+  /// Coordonnées remplies par le salarié. Visibles par lui et par la RH seulement.
+  phone          String    @default("")
+  address        String    @default("")
+  birthDate      DateTime? @db.Date
+  /// Le salarié choisit d'afficher (ou non) le jour de son anniversaire à ses collègues, sans l'année.
+  showBirthday   Boolean   @default(false)
+  emergencyName  String    @default("")
+  emergencyPhone String    @default("")
   teamId     String?
   team       Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   managerId  String?

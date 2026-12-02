@@ -202,6 +202,24 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
       </div>
 
       <section className="card rise mt-6 p-5 md:p-6" style={{ "--i": 7 } as React.CSSProperties}>
+        <h2 className="h2 mb-1">Coordonnées</h2>
+        <p className="mb-3 text-[13px] text-muted">Remplies par le salarié dans son profil. Visibles par la RH seulement.</p>
+        <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["Téléphone", person.phone],
+            ["Date de naissance", person.birthDate ? formatDate(person.birthDate) : ""],
+            ["Adresse", person.address],
+            ["En cas d'urgence", [person.emergencyName, person.emergencyPhone].filter(Boolean).join(" · ")],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-[13px] text-muted">{label}</dt>
+              <dd className="font-semibold">{value || <span className="font-normal text-muted">Non renseigné</span>}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="card rise mt-6 p-5 md:p-6" style={{ "--i": 8 } as React.CSSProperties}>
         <h2 className="h2 mb-1">Absences</h2>
         {requests.length === 0 ? (
           <p className="py-4 text-sm text-muted">Aucune absence enregistrée.</p>
