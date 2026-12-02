@@ -13,7 +13,7 @@ Même base technique et même design que BMS Talent : Next.js 15, TypeScript, Ta
 | **Calendrier d'équipe** | Qui est absent, par mois et par équipe. Le type d'absence n'est visible que par le manager et la RH |
 | **Organigramme** | Qui rend compte à qui, et par équipe. Il route les validations |
 | **Mon profil** | Poste, équipe, manager, dates, contrat et avenants déposés par la RH, justificatifs, coordonnées et contact d'urgence |
-| **Vue RH** | Absences du mois, soldes, projection de fin d'année, banque maladie, fiches salariés, espace de chaque salarié tel qu'il le voit, messages, export Excel |
+| **Vue RH** | Dépôt groupé de documents (rattachés au salarié d'après le nom du fichier), absences du mois, soldes, projection de fin d'année, banque maladie, fiches salariés, espace de chaque salarié tel qu'il le voit, messages, export Excel |
 | **Réglages** | Reprise Factorial, toutes les règles (jours par an, report, télétravail, maladie), jours fériés, types d'absence, envoi des e-mails, journal |
 
 ## Règles intégrées
@@ -81,5 +81,4 @@ Vérifications : `npm test` (règles), `npm run typecheck`, `npm run lint`, `nod
 
 ## À venir
 
-- Dépôt groupé des contrats (1 749 documents dans Factorial, téléchargeables par lots de 100).
 - Un mois en parallèle de Factorial, puis coupure.

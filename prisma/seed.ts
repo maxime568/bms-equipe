@@ -35,7 +35,21 @@ const HOLIDAYS: [string, string][] = [
   ["2027-11-01", "Toussaint"],
   ["2027-11-02", "Arrivée des travailleurs engagés"],
   ["2027-12-25", "Noël"],
-  // Fin 2026, pour que les congés de Noël se décomptent juste dès la mise en route.
+  // 2026 : liste officielle, avec Ganesh Chaturthi au 15 septembre comme dans le calendrier Factorial de BMS.
+  ["2026-01-01", "Nouvel An"],
+  ["2026-01-02", "Nouvel An (2e jour)"],
+  ["2026-02-01", "Abolition de l'esclavage et Thaipoosam Cavadee"],
+  ["2026-02-15", "Maha Shivaratree"],
+  ["2026-02-17", "Nouvel An chinois"],
+  ["2026-03-12", "Indépendance et République"],
+  ["2026-03-19", "Ougadi"],
+  ["2026-03-21", "Eid-Ul-Fitr"],
+  ["2026-05-01", "Fête du Travail"],
+  ["2026-08-15", "Assomption"],
+  ["2026-09-15", "Ganesh Chaturthi"],
+  ["2026-11-02", "Arrivée des travailleurs engagés"],
+  ["2026-11-08", "Divali"],
+  ["2026-11-09", "Lendemain de Divali"],
   ["2026-12-25", "Noël"],
 ];
 

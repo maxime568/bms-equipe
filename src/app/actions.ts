@@ -305,6 +305,8 @@ export async function uploadDocument(form: FormData): Promise<Result> {
   const problem = await validateFile(file);
   if (problem) return fail(problem);
   const kind = (["CONTRAT", "AVENANT", "AUTRE"].includes(text(form, "kind")) ? text(form, "kind") : "AUTRE") as DocKind;
+  // Un même fichier déposé deux fois (lot relancé) n'est rangé qu'une fois.
+  if (await db.document.findFirst({ where: { userId: user.id, filename: file.name.slice(0, 200), size: file.size }, select: { id: true } })) return { ok: true, message: "Ce document était déjà rangé." };
   await db.document.create({ data: { userId: user.id, kind, title: text(form, "title").slice(0, 120) || file.name, filename: file.name.slice(0, 200), mimeType: safeMimeType(file.name), size: file.size, data: encrypt(new Uint8Array(await file.arrayBuffer())), uploadedById: actor.id } });
   await audit(actor.email, "Document ajouté", `${user.email} · ${kind} · ${file.name}`);
   refresh();

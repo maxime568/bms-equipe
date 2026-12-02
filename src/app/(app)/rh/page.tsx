@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { BulkUpload } from "@/components/BulkUpload";
 import { CountUp } from "@/components/Gauge";
 import { Avatar, PageHeader, StatusBadge, Tabs, TypeChip, fr } from "@/components/ui";
 import { saveEmployee } from "@/app/actions";
@@ -10,7 +11,7 @@ import { hrRows } from "@/lib/hr";
 import { MONTHS, addDays, formatDate, formatRange, today as currentDay, utc, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
-const VIEWS = ["mois", "soldes", "salaries", "messages"] as const;
+const VIEWS = ["mois", "soldes", "salaries", "documents", "messages"] as const;
 
 export default async function HrPage({ searchParams }: { searchParams: Promise<{ vue?: string; mois?: string; annee?: string; q?: string }> }) {
   await requireUser(["ADMIN", "RH"]);
@@ -34,12 +35,14 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           { key: "mois", label: "Absences du mois", href: "/rh" },
           { key: "soldes", label: "Soldes", href: "/rh?vue=soldes" },
           { key: "salaries", label: "Salariés", href: "/rh?vue=salaries" },
+          { key: "documents", label: "Dépôt de documents", href: "/rh?vue=documents" },
           { key: "messages", label: "Messages", href: "/rh?vue=messages" },
         ]}
       />
       {view === "mois" && <MonthView mois={params.mois} pending={pending} />}
       {view === "soldes" && <BalancesView year={year} rules={ctx.rules} />}
       {view === "salaries" && <EmployeesView q={params.q ?? ""} />}
+      {view === "documents" && <DocumentsView />}
       {view === "messages" && <MessagesView />}
     </>
   );
@@ -311,6 +314,22 @@ async function EmployeesView({ q }: { q: string }) {
         </ActionForm>
       </section>
     </div>
+  );
+}
+
+async function DocumentsView() {
+  const [people, counts] = await Promise.all([
+    db.user.findMany({ where: { NOT: { email: { endsWith: "@demo.local" }, active: false } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.document.groupBy({ by: ["kind"], _count: true }),
+  ]);
+  const n = (kind: string) => counts.find((c) => c.kind === kind)?._count ?? 0;
+  return (
+    <>
+      <p className="rise mb-4 text-sm text-muted">
+        Déjà dans l'outil : {n("CONTRAT")} contrats, {n("AVENANT")} avenants, {n("AUTRE")} autres documents, {n("JUSTIFICATIF")} justificatifs.
+      </p>
+      <BulkUpload people={people} />
+    </>
   );
 }
 

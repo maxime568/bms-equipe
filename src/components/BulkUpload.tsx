@@ -1,0 +1,151 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { uploadDocument } from "@/app/actions";
+import { celebrate } from "@/lib/confetti";
+import { toast } from "./Toaster";
+
+type Person = { id: string; name: string };
+type Kind = "CONTRAT" | "AVENANT" | "AUTRE";
+type Row = { file: File; userId: string; kind: Kind; state: "todo" | "sending" | "done" | "error"; error?: string };
+
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+
+/** Retrouve le salarié dont le prénom et le nom figurent dans le nom du fichier. Rien si le doute subsiste. */
+function guess(filename: string, people: { id: string; tokens: string[] }[]) {
+  const words = new Set(plain(filename.replace(/\.[a-z0-9]+$/i, "")).split(" "));
+  const scored = people.map((p) => ({ id: p.id, hits: p.tokens.filter((t) => words.has(t)).length, all: p.tokens.every((t) => words.has(t)) })).filter((p) => p.hits >= 2);
+  const complete = scored.filter((p) => p.all);
+  if (complete.length === 1) return complete[0].id;
+  scored.sort((a, b) => b.hits - a.hits);
+  return scored.length && (scored.length === 1 || scored[0].hits > scored[1].hits) ? scored[0].id : "";
+}
+
+const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.test(filename) ? "AVENANT" : /contra[ct]|coe|employment/i.test(filename) ? "CONTRAT" : "AUTRE");
+
+/**
+ * Dépôt de nombreux documents d'un coup (les contrats téléchargés de Factorial, par exemple).
+ * Chaque fichier est rattaché au salarié dont le nom figure dans le nom du fichier ;
+ * la RH vérifie et corrige avant d'envoyer. Les fichiers sont chiffrés à l'arrivée.
+ */
+export function BulkUpload({ people }: { people: Person[] }) {
+  const index = useMemo(() => people.map((p) => ({ id: p.id, tokens: plain(p.name).split(" ").filter((t) => t.length >= 3) })), [people]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [running, setRunning] = useState(false);
+  const router = useRouter();
+  const patch = (i: number, change: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...change } : r)));
+  const add = (files: FileList | null) => files && setRows((list) => [...list, ...[...files].map((file) => ({ file, userId: guess(file.name, index), kind: guessKind(file.name), state: "todo" as const }))]);
+
+  const ready = rows.filter((r) => r.state !== "done" && r.userId);
+  const unmatched = rows.filter((r) => !r.userId && r.state !== "done").length;
+  const done = rows.filter((r) => r.state === "done").length;
+
+  const send = async () => {
+    setRunning(true);
+    let sent = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.state === "done" || !row.userId) continue;
+      patch(i, { state: "sending" });
+      const form = new FormData();
+      form.set("userId", row.userId);
+      form.set("kind", row.kind);
+      form.set("title", row.file.name.replace(/\.[a-z0-9]+$/i, ""));
+      form.set("file", row.file);
+      try {
+        const result = await uploadDocument(form);
+        patch(i, result.ok ? { state: "done" } : { state: "error", error: result.error });
+        if (result.ok) sent++;
+      } catch {
+        patch(i, { state: "error", error: "Envoi interrompu." });
+      }
+    }
+    setRunning(false);
+    router.refresh();
+    if (sent) {
+      toast(`${sent} document${sent > 1 ? "s" : ""} rangé${sent > 1 ? "s" : ""}.`);
+      celebrate();
+    }
+  };
+
+  return (
+    <section className="card rise p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
+      <h2 className="h2 mb-1">Déposer plusieurs documents</h2>
+      <p className="mb-4 max-w-3xl text-sm text-muted">
+        Choisis tous les fichiers d'un coup (par exemple un lot de 100 contrats téléchargés de Factorial). L'outil rattache chaque fichier au salarié dont le nom est dans le nom du fichier. Vérifie, corrige si besoin, puis envoie.
+      </p>
+      <label
+        className="flex cursor-pointer flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-line bg-page px-6 py-10 text-center transition-colors hover:border-brand hover:bg-brand-soft"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          add(e.dataTransfer.files);
+        }}
+      >
+        <span className="text-4xl" aria-hidden="true">
+          📂
+        </span>
+        <b>Glisse les fichiers ici, ou clique pour les choisir</b>
+        <span className="text-[13px] text-muted">PDF, JPG, PNG ou DOCX · 8 Mo au plus par fichier</span>
+        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" className="hidden" onChange={(e) => add(e.target.files)} />
+      </label>
+
+      {rows.length > 0 && (
+        <>
+          <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm">
+              <b>{rows.length}</b> fichier{rows.length > 1 ? "s" : ""} · <span className="text-emerald-700">{done} rangé{done > 1 ? "s" : ""}</span>
+              {unmatched > 0 && <span className="text-amber-700"> · {unmatched} sans salarié reconnu : choisis-le dans la liste</span>}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary btn-sm" disabled={running} onClick={() => setRows([])}>
+                Vider la liste
+              </button>
+              <button type="button" className="btn-primary" disabled={running || ready.length === 0} onClick={send}>
+                {running ? "Envoi en cours…" : `Envoyer ${ready.length} document${ready.length > 1 ? "s" : ""}`}
+              </button>
+            </div>
+          </div>
+          {running && (
+            <div className="mb-3 h-2 overflow-hidden rounded-full bg-brand-soft">
+              <div className="h-full rounded-full bg-lagoon transition-all duration-300" style={{ width: `${(done / Math.max(1, done + ready.length)) * 100}%` }} />
+            </div>
+          )}
+          <ul className="divide-y divide-line">
+            {rows.map((r, i) => (
+              <li key={`${r.file.name}-${i}`} className="grid items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px_130px_90px]">
+                <span className="truncate text-sm" title={r.file.name}>
+                  {r.file.name}
+                </span>
+                <select className={`input !py-1.5 text-sm ${r.userId ? "" : "!border-amber-400 bg-amber-50"}`} value={r.userId} disabled={r.state === "done" || running} onChange={(e) => patch(i, { userId: e.target.value })} aria-label="Salarié">
+                  <option value="">À qui est ce document ?</option>
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select className="input !py-1.5 text-sm" value={r.kind} disabled={r.state === "done" || running} onChange={(e) => patch(i, { kind: e.target.value as Kind })} aria-label="Type de document">
+                  <option value="CONTRAT">Contrat</option>
+                  <option value="AVENANT">Avenant</option>
+                  <option value="AUTRE">Autre</option>
+                </select>
+                <span className="text-right text-[13px] font-semibold">
+                  {r.state === "done" ? <span className="text-emerald-700">✓ Rangé</span> : r.state === "sending" ? <span className="text-muted">Envoi…</span> : r.state === "error" ? <span className="text-rose-700" title={r.error}>Refusé</span> : r.userId ? <span className="text-muted">Prêt</span> : <span className="text-amber-700">À vérifier</span>}
+                </span>
+                {r.state === "error" && <span className="text-[12px] text-rose-700 sm:col-span-4">{r.error}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
