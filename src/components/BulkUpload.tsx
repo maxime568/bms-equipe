@@ -111,6 +111,16 @@ function fixName(name: string) {
 
 const kindOf = (type: string): Kind | null => (/avenant|prolong|annexe|amend/i.test(type) ? "AVENANT" : /contrat|convention|contract/i.test(type) ? "CONTRAT" : type.trim() ? "AUTRE" : null);
 
+const TYPES: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+
+/** Ouvre le fichier dans un nouvel onglet, depuis l'ordinateur : rien n'est envoyé. Sert à vérifier à qui il appartient. */
+function preview(file: File) {
+  const type = TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+  const url = URL.createObjectURL(new Blob([file], { type }));
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+}
+
 const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.test(filename) ? "AVENANT" : /contra[ct]|coe|employment/i.test(filename) ? "CONTRAT" : "AUTRE");
 
 /**
@@ -283,9 +293,9 @@ export function BulkUpload({ people }: { people: Person[] }) {
           <ul className="divide-y divide-line">
             {rows.map((r, i) => (
               <li key={`${r.file.name}-${i}`} className={`grid items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px_130px_90px] ${r.state !== "done" && skipped(r) ? "opacity-45" : ""}`}>
-                <span className="truncate text-sm" title={r.file.name}>
+                <button type="button" className="truncate text-left text-sm underline decoration-line underline-offset-4 hover:text-brand hover:decoration-brand" title={`Ouvrir ${r.file.name} pour vérifier`} onClick={() => preview(r.file)}>
                   {r.file.name}
-                </span>
+                </button>
                 <select className={`input !py-1.5 text-sm ${r.userId ? "" : "!border-amber-400 bg-amber-50"}`} value={r.userId} disabled={r.state === "done" || running} onChange={(e) => patch(i, { userId: e.target.value })} aria-label="Salarié">
                   <option value="">À qui est ce document ?</option>
                   {people.map((p) => (
