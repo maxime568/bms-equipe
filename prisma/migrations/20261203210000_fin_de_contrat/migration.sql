@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN     "endNote" TEXT NOT NULL DEFAULT '',
+ADD COLUMN     "endReason" TEXT NOT NULL DEFAULT '';

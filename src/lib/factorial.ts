@@ -131,6 +131,7 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
       await tx.team.deleteMany({ where: { users: { none: {} } } });
 
       const ids = new Map<string, string>();
+      const known = new Set<string>();
       for (const r of active) {
         const mail = email(r[p.mail]);
         const teamName = at(r, p.team).split(",")[0].trim();
@@ -156,9 +157,11 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
         };
         const existing = await tx.user.findUnique({ where: { email: mail } });
         if (existing) {
-          await tx.user.update({ where: { id: existing.id }, data: { ...data, ...contact } });
+          // Une fiche déjà dans l'outil n'est plus touchée : poste, équipe, manager, régime et accès se gèrent ici.
+          // La reprise ne sert plus qu'à ajouter les nouveaux et à mettre à jour congés et soldes.
           report.updated++;
           ids.set(mail, existing.id);
+          known.add(existing.id);
         } else {
           // Droits de départ : la direction administre, l'équipe RH voit tout. Un administrateur peut les changer ensuite.
           const role: Role = policy === "DIRECTION" ? "ADMIN" : teamName.toLowerCase() === "rh" ? "RH" : "SALARIE";
@@ -178,10 +181,8 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
         const teamName = at(r, p.team).split(",")[0].trim();
         const team = teamName ? await tx.team.findUnique({ where: { name: teamName } }) : null;
         const data = { name: `${at(r, p.first)} ${tidy(at(r, p.last))}`.trim(), jobTitle: (at(r, p.title) || at(r, p.job)).slice(0, 120), teamId: team?.id ?? null, startDate: day(r[p.start]), endDate, active: false, managerId: null };
-        const known = await tx.user.findUnique({ where: { email: mail } });
-        if (known?.active) report.deactivated++;
-        if (known) await tx.user.update({ where: { id: known.id }, data });
-        else await tx.user.create({ data: { email: mail, ...data } });
+        // Un ancien déjà présent dans l'outil reste tel quel : c'est la RH qui met fin aux contrats ici.
+        if (!(await tx.user.findUnique({ where: { email: mail } }))) await tx.user.create({ data: { email: mail, ...data } });
         report.former++;
       }
 
@@ -189,6 +190,7 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
       const o = { mail: org.index("E-mail"), manager: org.index("E-mail du manager"), approver: org.index("E-mail responsable des absences", false) };
       const bosses = new Map(org.rows.map((r) => [email(r[o.mail]), (o.approver >= 0 ? email(r[o.approver]) : "") || email(r[o.manager])]));
       for (const [mail, id] of ids) {
+        if (known.has(id)) continue;
         const boss = bosses.get(mail) ?? (p.manager >= 0 ? email(active.find((r) => email(r[p.mail]) === mail)?.[p.manager] ?? null) : "");
         const bossId = boss && boss !== mail ? ids.get(boss) : undefined;
         if (boss && !bossId && boss !== mail) report.warnings.push(`Manager introuvable parmi les actifs pour ${mail}.`);
@@ -197,7 +199,9 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
       const managers = new Map((await tx.user.findMany({ where: { id: { in: [...ids.values()] } }, select: { id: true, managerId: true } })).map((u) => [u.id, u.managerId]));
 
       // --- Absences : tout ce qui venait de Factorial est remplacé.
-      await tx.leaveRequest.deleteMany({ where: { source: "FACTORIAL" } });
+      // Sauf une absence annulée dans l'outil par la RH : elle reste annulée et n'est pas recréée.
+      const cancelled = await tx.leaveRequest.findMany({ where: { source: "FACTORIAL", status: "ANNULEE" }, select: { userId: true, startDate: true, endDate: true } });
+      await tx.leaveRequest.deleteMany({ where: { source: "FACTORIAL", status: { not: "ANNULEE" } } });
       await tx.credit.deleteMany({ where: { source: "FACTORIAL" } });
       const own = await tx.leaveRequest.findMany({ where: { status: { in: ["APPROUVEE", "EN_ATTENTE"] } }, select: { userId: true, startDate: true, endDate: true } });
       const a = { mail: absences.index("E-mail pro"), start: absences.index("Date de début"), end: absences.index("Date de fin"), days: absences.index("Durée"), unit: absences.index("Heure/Jour"), type: absences.index("Type d'absence"), note: absences.index("Description", false) };
@@ -217,6 +221,7 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
         const days = num(r[a.days]);
         if (!start || !end || end < start || days === null || days <= 0 || str(r[a.unit]) !== "days") { skip("ligne incomplète"); continue; }
         if (own.some((x) => x.userId === userId && x.startDate <= end && x.endDate >= start)) { skip("déjà saisie dans l'outil"); continue; }
+        if (cancelled.some((x) => x.userId === userId && x.startDate.getTime() === start.getTime() && x.endDate.getTime() === end.getTime())) { skip("annulée dans l'outil"); continue; }
         // Factorial fait foi pour le nombre de jours. Une absence à cheval sur deux années est répartie au prorata des jours ouvrés.
         let first = days;
         if (start.getUTCFullYear() !== end.getUTCFullYear()) {
@@ -252,10 +257,13 @@ export async function importFactorial(file: Buffer, options: { dataDate: Date; a
       // --- Contrôle : le solde calculé par l'outil doit retomber sur celui de Factorial. Sinon il est recalé, et c'est signalé.
       const users = await tx.user.findMany({ where: { id: { in: [...targets.keys()] } } });
       const fromTool = await tx.leaveRequest.findMany({ where: { userId: { in: [...targets.keys()] }, source: { not: "FACTORIAL" }, status: { in: ["APPROUVEE", "EN_ATTENTE"] }, type: { counter: "CONGES" } }, select: { userId: true, startDate: true, endDate: true, days: true, daysFirstYear: true } });
+      // Les jours ajoutés ou retirés dans l'outil (ajustements RH, fériés travaillés) s'ajoutent au solde Factorial : l'alignement ne les annule pas.
+      const toolCredits = await tx.credit.findMany({ where: { userId: { in: [...targets.keys()] }, source: { not: "FACTORIAL" }, status: "APPROUVEE", counter: "CONGES", year }, select: { userId: true, days: true } });
       const computed = await summaries(users, year, ctx.rules, tx);
       for (const user of users) {
         const inTool = fromTool.filter((x) => x.userId === user.id).reduce((s, x) => s + (x.startDate.getUTCFullYear() === year ? Number(x.daysFirstYear) : 0) + (x.endDate.getUTCFullYear() === year && x.startDate.getUTCFullYear() !== year ? Number(x.days) - Number(x.daysFirstYear) : 0), 0);
-        const delta = roundHalf(targets.get(user.id)! - inTool - computed.get(user.id)!.leave.available);
+        const added = toolCredits.filter((c) => c.userId === user.id).reduce((s, c) => s + Number(c.days), 0);
+        const delta = roundHalf(targets.get(user.id)! - inTool + added - computed.get(user.id)!.leave.available);
         if (delta !== 0) {
           await tx.credit.create({ data: { userId: user.id, counter: "CONGES", kind: "AJUSTEMENT", year, days: delta, reason: "Alignement sur le solde Factorial", source: "FACTORIAL" } });
           report.aligned.push({ name: user.name, delta });

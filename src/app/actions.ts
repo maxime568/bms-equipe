@@ -736,3 +736,52 @@ export async function guessWho(pickId: string): Promise<Result> {
   refresh();
   return { ok: true, message: "Pari enregistré. Réponse lundi !" };
 }
+
+const END_REASONS = ["Démission", "Fin de période d'essai", "Fin de contrat ou de stage", "Rupture d'un commun accord", "Licenciement", "Autre"];
+
+/**
+ * Mettre fin au contrat : date de sortie, motif, et reprise de son équipe et de ses validations en attente par quelqu'un d'autre.
+ * La personne garde son accès jusqu'à sa date de sortie incluse, puis il se ferme tout seul.
+ */
+export async function endContract(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  const id = text(form, "id");
+  const person = await db.user.findUnique({ where: { id } });
+  if (!person) return fail("Salarié introuvable.");
+  if (id === actor.id) return fail("Tu ne peux pas mettre fin à ton propre contrat ici : demande à un autre administrateur.");
+  if (person.role === "ADMIN" && actor.role !== "ADMIN") return fail("Seul un administrateur peut modifier la fiche d'un administrateur.");
+  const endDate = parseYmd(text(form, "endDate"));
+  if (!endDate) return fail("Indique la date de fin du contrat.");
+  if (person.startDate && endDate < person.startDate) return fail("La date de fin est avant la date d'entrée.");
+  const endReason = END_REASONS.find((r) => r === text(form, "endReason"));
+  if (!endReason) return fail("Choisis le motif.");
+  const heirId = text(form, "heirId");
+  const heir = heirId ? await db.user.findFirst({ where: { id: heirId, active: true } }) : null;
+  if (heirId && (!heir || heir.id === id || (await teamOf(id)).includes(heir.id))) return fail("Choisis une autre personne pour reprendre l'équipe : pas elle-même, ni quelqu'un de sa propre équipe.");
+  const moved = await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id }, data: { endDate, endReason, endNote: text(form, "endNote").slice(0, 1000) } });
+    if (!heir) return 0;
+    const reports = await tx.user.updateMany({ where: { managerId: id }, data: { managerId: heir.id } });
+    // Les demandes encore en attente chez elle changent de valideur, sauf celles du repreneur lui-même.
+    await tx.leaveRequest.updateMany({ where: { approverId: id, status: "EN_ATTENTE", userId: { not: heir.id } }, data: { approverId: heir.id } });
+    await tx.credit.updateMany({ where: { approverId: id, status: "EN_ATTENTE", userId: { not: heir.id } }, data: { approverId: heir.id } });
+    await tx.expense.updateMany({ where: { approverId: id, status: "EN_ATTENTE", userId: { not: heir.id } }, data: { approverId: heir.id } });
+    return reports.count;
+  });
+  await audit(actor.email, "Fin de contrat enregistrée", `${person.email} · ${ymd(endDate)} · ${endReason}${heir ? ` · équipe reprise par ${heir.email} (${moved})` : ""}`);
+  refresh();
+  return { ok: true, message: `Fin de contrat enregistrée au ${formatDate(endDate)}.${heir && moved ? ` ${moved} personne${moved > 1 ? "s" : ""} rattachée${moved > 1 ? "s" : ""} à ${heir.name}.` : ""}` };
+}
+
+/** Annuler une fin de contrat saisie par erreur. L'équipe déjà réaffectée ne revient pas toute seule. */
+export async function cancelEndContract(id: string): Promise<Result> {
+  const actor = await requireUser(["ADMIN", "RH"]);
+  if (typeof id !== "string") return fail("Salarié introuvable.");
+  const person = await db.user.findUnique({ where: { id } });
+  if (!person) return fail("Salarié introuvable.");
+  if (person.role === "ADMIN" && actor.role !== "ADMIN") return fail("Seul un administrateur peut modifier la fiche d'un administrateur.");
+  await db.user.update({ where: { id }, data: { endDate: null, endReason: "", endNote: "" } });
+  await audit(actor.email, "Fin de contrat annulée", person.email);
+  refresh();
+  return { ok: true, message: "Fin de contrat annulée." };
+}

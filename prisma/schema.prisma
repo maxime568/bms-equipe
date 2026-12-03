@@ -82,6 +82,9 @@ model User {
   /// Date d'entrée et date de sortie : elles servent au prorata des congés et du télétravail.
   startDate  DateTime? @db.Date
   endDate    DateTime? @db.Date
+  /// Fin de contrat : motif et précisions, lus par la RH seulement.
+  endReason  String    @default("")
+  endNote    String    @default("")
   /// Salaire de base jusqu'à 600 000 Rs par an : les congés non pris doivent être payés (Workers' Rights Act).
   wraCovered Boolean   @default(false)
   /// Coordonnées remplies par le salarié. Visibles par lui et par la RH seulement.

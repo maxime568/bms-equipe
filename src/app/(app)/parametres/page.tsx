@@ -170,7 +170,7 @@ export default async function SettingsPage() {
           <div className="max-w-2xl">
             <h2 className="h2 mb-1">Reprise Factorial</h2>
             <p className="text-sm text-muted">
-              Dépose le classeur « export complet » de Factorial. Les salariés, l'organigramme, les soldes et l'historique sont mis à jour. Tu peux relancer la reprise autant de fois que tu veux : ce qui a été saisi dans BMS Team n'est jamais écrasé.
+              Dépose le classeur « export complet » de Factorial. Les nouveaux salariés sont ajoutés ; les absences et les soldes de congés sont mis à jour. Les fiches déjà présentes ici (poste, équipe, manager, accès) ne sont plus modifiées par la reprise : elles se gèrent dans BMS Team.
             </p>
             {imported ? (
               <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">

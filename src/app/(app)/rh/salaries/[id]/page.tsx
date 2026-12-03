@@ -2,8 +2,9 @@ import { PhotoForm } from "@/components/PhotoForm";
 import { photoOf } from "@/lib/photos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addAdjustment, saveEmployee, uploadDocument } from "@/app/actions";
-import { ActionForm } from "@/components/ActionForm";
+import { addAdjustment, cancelEndContract, saveEmployee, uploadDocument } from "@/app/actions";
+import { ActionButton, ActionForm } from "@/components/ActionForm";
+import { EndContract } from "@/components/EndContract";
 import { DocumentList } from "@/components/DocumentList";
 import { RequestDialog } from "@/components/RequestDialog";
 import { RequestRow } from "@/components/RequestRow";
@@ -26,6 +27,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
     include: { team: true, manager: { select: { name: true } } },
   });
   if (!person) notFound();
+  const reportCount = await db.user.count({ where: { managerId: id, active: true } });
   // Ouvrir la fiche d'un salarié laisse une trace : qui a regardé quoi.
   if (person.id !== actor.id) await audit(actor.email, "Fiche salarié consultée", person.email);
   const now = currentDay();
@@ -111,9 +113,22 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           <Link href={`/rh/salaries/${person.id}/espace`} className="btn-secondary">
             Voir son espace
           </Link>
+          {person.id !== actor.id && (person.role !== "ADMIN" || actor.role === "ADMIN") && <EndContract id={person.id} name={person.name} reports={reportCount} people={people} managerId={person.managerId} endDate={person.endDate ? ymd(person.endDate) : ""} />}
           <RequestDialog types={dialog.types} people={[]} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={null} taken={taken} forUser={{ id: person.id, name: person.name }} label="Poser une absence pour lui ou elle" />
         </div>
       </div>
+
+      {person.endDate && (
+        <div className="rise mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>
+            <b>{person.endDate < now ? "Contrat terminé" : "Fin de contrat prévue"} le {formatDate(person.endDate)}</b>
+            {person.endReason ? ` · ${person.endReason}` : ""}
+            {person.endNote ? ` · ${person.endNote}` : ""}
+            {person.endDate < now ? ". Son accès est fermé." : ". Son accès se fermera le lendemain."}
+          </span>
+          {(person.role !== "ADMIN" || actor.role === "ADMIN") && <ActionButton action={cancelEndContract.bind(null, person.id)} label="Annuler la fin de contrat" confirm="Annuler la fin de contrat ? La date de sortie sera effacée." />}
+        </div>
+      )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         {tiles.map((t, i) => (

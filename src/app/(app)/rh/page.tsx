@@ -8,6 +8,7 @@ import { CountUp } from "@/components/Gauge";
 import { Avatar, PageHeader, StatusBadge, Tabs, TypeChip, fr } from "@/components/ui";
 import { saveEmployee } from "@/app/actions";
 import { requireUser } from "@/lib/auth";
+import { isFinance } from "@/lib/expenses";
 import { db } from "@/lib/db";
 import { mailLive, smtpConfigured } from "@/lib/email";
 import { hrRows } from "@/lib/hr";
@@ -19,7 +20,7 @@ import { HrStats } from "@/components/HrStats";
 const VIEWS = ["mois", "soldes", "stats", "salaries", "documents", "messages"] as const;
 
 export default async function HrPage({ searchParams }: { searchParams: Promise<{ vue?: string; mois?: string; annee?: string }> }) {
-  await requireUser(["ADMIN", "RH"]);
+  const user = await requireUser(["ADMIN", "RH"]);
   const params = await searchParams;
   const view = VIEWS.find((v) => v === params.vue) ?? "mois";
   const now = currentDay();
@@ -56,7 +57,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
       {view === "stats" && <HrStats year={year} holidays={ctx.holidays} rules={ctx.rules} />}
       {view === "salaries" && <EmployeesView />}
       {view === "documents" && <DocumentsView />}
-      {view === "messages" && <MessagesView />}
+      {view === "messages" && <MessagesView finance={isFinance(user)} />}
     </>
   );
 }
@@ -536,8 +537,9 @@ async function DocumentsView() {
   );
 }
 
-async function MessagesView() {
-  const [logs, live] = await Promise.all([db.emailLog.findMany({ orderBy: { createdAt: "desc" }, take: 60 }), mailLive()]);
+async function MessagesView({ finance }: { finance: boolean }) {
+  // Les messages sur les notes de frais (montants, motifs) ne sont lus que par la Finance.
+  const [logs, live] = await Promise.all([db.emailLog.findMany({ where: finance ? {} : { NOT: { subject: { contains: "frais", mode: "insensitive" } } }, orderBy: { createdAt: "desc" }, take: 60 }), mailLive()]);
   return (
     <>
       <p className={`rise mb-4 rounded-2xl px-4 py-3 text-sm ${live ? "bg-emerald-50 text-emerald-900" : "bg-teal-50 text-teal-900"}`}>

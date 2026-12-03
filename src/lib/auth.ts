@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "./db";
 import { audit } from "./email";
+import { today } from "./rules";
 
 const allowedDomain = (process.env.ALLOWED_EMAIL_DOMAIN ?? "").toLowerCase();
 const adminEmails = (process.env.ADMIN_EMAILS ?? "")
@@ -85,6 +86,8 @@ export const authOptions: NextAuthOptions = {
         }
         return true;
       }
+      // Contrat terminé : l'accès se ferme tout seul le lendemain de la date de sortie.
+      if (existing?.endDate && existing.endDate < today()) return false;
       if (existing) return existing.active && (existing.role === "ADMIN" || (await accessOpen()));
 
       // Seuls les administrateurs déclarés sont créés à leur première connexion ;
@@ -107,6 +110,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!email) return null;
   const user = await db.user.findUnique({ where: { email } });
   if (!user || !user.active) return null;
+  if (user.endDate && user.endDate < today() && !adminEmails.includes(email)) return null;
   // Outil fermé : une session déjà ouverte par un salarié ne donne plus accès à rien.
   if (user.role !== "ADMIN" && !email.endsWith("@demo.local") && !(await accessOpen())) return null;
   return user;
