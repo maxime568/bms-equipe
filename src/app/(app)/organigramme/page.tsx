@@ -3,13 +3,14 @@ import { OrgTree, type OrgNode } from "@/components/OrgTree";
 import { Avatar, PageHeader, Tabs } from "@/components/ui";
 import { isHR, requireUser, visibleUserIds } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { today as currentDay, cleanTitle } from "@/lib/rules";
+import { today as currentDay, cleanTitle, formatDate } from "@/lib/rules";
 
 type Node = {
   id: string;
   name: string;
   jobTitle: string;
   managerId: string | null;
+  startDate: Date | null;
   team: { name: string } | null;
   reports: Node[];
 };
@@ -49,6 +50,7 @@ export default async function OrgChartPage({
         name: true,
         jobTitle: true,
         managerId: true,
+        startDate: true,
         team: { select: { name: true } },
       },
     }),
@@ -253,6 +255,7 @@ export default async function OrgChartPage({
                             <span className="block font-medium text-ink">Nos clients</span>
                           </span>
                         )}
+                        {m.startDate && m.startDate > now && <span className="badge-blue shrink-0 !py-0 !text-[11px]">Arrive le {formatDate(m.startDate, false)}</span>}
                         {status.get(m.id) && (
                           <span className="group/dot relative flex shrink-0 items-center gap-1.5 text-[12px] text-muted">
                             <span className={`size-2.5 rounded-full ${status.get(m.id) === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`} />

@@ -414,6 +414,13 @@ export async function saveEmployee(form: FormData): Promise<Result> {
     await db.user.update({ where: { id }, data: { ...data, ...role, ...finance } });
   } else {
     await db.user.create({ data: { ...data, ...role, ...finance } });
+    // Mot de bienvenue : la personne sait qu'elle peut se connecter avec son compte Google BMS et compléter son profil.
+    await notify(email, "Bienvenue sur BMS Team", [
+      `Bonjour ${name.split(" ")[0]},`,
+      `${actor.name} vient de créer ton espace sur BMS Team, l'outil de l'équipe pour les congés, le télétravail et les notes de frais.`,
+      "Connecte-toi avec ton compte Google BMS, puis complète ton profil : téléphone, personne à prévenir en cas d'urgence, photo, et quelques faits insolites si le cœur t'en dit.",
+      ...(startDate && startDate > today() ? [`Ton premier jour est prévu le ${formatDate(startDate)}. À très vite !`] : []),
+    ], "/profil");
   }
   await audit(actor.email, id ? "Fiche salarié modifiée" : "Salarié ajouté", email);
   refresh();

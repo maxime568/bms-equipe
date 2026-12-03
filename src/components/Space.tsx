@@ -158,11 +158,11 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
   };
   const news: { today: boolean; icon: "cake" | "check" | "inbox"; title: string; text: string }[] = [];
   const jubilees: { id: string; name: string; date: Date; inDays: number; years: number }[] = [];
-  const arrivals: { id: string; name: string; team: string; date: Date; first: boolean }[] = [];
+  const arrivals: { id: string; name: string; team: string; date: Date; first: boolean; soon: boolean }[] = [];
   for (const c of colleagues) {
     const since = Math.round((now.getTime() - c.startDate!.getTime()) / 86_400_000);
     // Les arrivées ont leur carte de bienvenue dans « Aujourd'hui chez BMS », pendant leur première semaine.
-    if (since >= 0 && since <= 7) arrivals.push({ id: c.id, name: c.name, team: c.team?.name ?? "", date: c.startDate!, first: since === 0 });
+    if (since >= -7 && since <= 7) arrivals.push({ id: c.id, name: c.name, team: c.team?.name ?? "", date: c.startDate!, first: since === 0, soon: since < 0 });
     else if (since < 0 || since <= 30) continue;
     else {
       const { date, inDays } = inDaysOf(c.startDate!);
@@ -277,7 +277,7 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
                   <Avatar name={a.name} size={64} photo={photo(a.id)} />
                 </div>
                 <div className="mt-2 w-full truncate text-[13.5px] font-bold">{a.name}</div>
-                <div className="text-[12.5px] font-semibold text-lagoon">{a.first ? "Premier jour, bienvenue ! 👋" : "Vient d'arriver 👋"}</div>
+                <div className="text-[12.5px] font-semibold text-lagoon">{a.first ? "Premier jour, bienvenue ! 👋" : a.soon ? `Arrive le ${formatDate(a.date, false)} 👋` : "Vient d'arriver 👋"}</div>
                 <div className="mt-2 w-full truncate rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted">{a.team ? `Équipe ${a.team}` : "Nouvelle recrue"}</div>
               </div>
             ))}
