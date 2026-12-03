@@ -496,6 +496,7 @@ async function DocumentsView() {
         list.map((u) => ({
           id: u.id,
           name: u.active ? u.name : `${u.name} (parti·e)`,
+          former: !u.active,
         })),
       ),
     db.document.groupBy({

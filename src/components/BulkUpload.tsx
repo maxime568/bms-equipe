@@ -7,7 +7,7 @@ import { uploadDocument } from "@/app/actions";
 import { celebrate } from "@/lib/confetti";
 import { toast } from "./Toaster";
 
-type Person = { id: string; name: string };
+type Person = { id: string; name: string; former?: boolean };
 type Kind = "CONTRAT" | "AVENANT" | "AUTRE";
 type Row = {
   file: File;
@@ -178,7 +178,12 @@ export function BulkUpload({ people }: { people: Person[] }) {
     setRows((current) => [...current.map((r) => (r.state === "done" || !csv ? r : { ...r, ...place(r.file, hints, r.folder) })), ...docs.map((file) => ({ file, ...place(file, hints, folders.get(file)), state: "todo" as const }))]);
   };
 
-  const ready = rows.filter((r) => r.state !== "done" && r.userId);
+  // Par défaut, les documents des personnes parties ne sont pas déposés : ils restent dans l'archive Factorial.
+  const [skipFormer, setSkipFormer] = useState(true);
+  const formerIds = useMemo(() => new Set(people.filter((p) => p.former).map((p) => p.id)), [people]);
+  const skipped = (r: Row) => skipFormer && formerIds.has(r.userId);
+  const ignored = rows.filter((r) => r.state !== "done" && skipped(r)).length;
+  const ready = rows.filter((r) => r.state !== "done" && r.userId && !skipped(r));
   const unmatched = rows.filter((r) => !r.userId && r.state !== "done").length;
   const done = rows.filter((r) => r.state === "done").length;
 
@@ -187,7 +192,7 @@ export function BulkUpload({ people }: { people: Person[] }) {
     let sent = 0;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      if (row.state === "done" || !row.userId) continue;
+      if (row.state === "done" || !row.userId || skipped(row)) continue;
       patch(i, { state: "sending" });
       const form = new FormData();
       form.set("userId", row.userId);
@@ -241,6 +246,7 @@ export function BulkUpload({ people }: { people: Person[] }) {
           <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm">
               <b>{rows.length}</b> fichier{rows.length > 1 ? "s" : ""} · <span className="text-emerald-700">{done} rangé{done > 1 ? "s" : ""}</span>
+              {ignored > 0 && <span className="text-muted"> · {ignored} de personnes parties, non déposés</span>}
               {unmatched > 0 && <span className="text-amber-700"> · {unmatched} sans salarié reconnu : choisis-le dans la liste</span>}
             </p>
             <div className="flex gap-2">
@@ -252,6 +258,12 @@ export function BulkUpload({ people }: { people: Person[] }) {
               </button>
             </div>
           </div>
+          <label className="mb-3 flex items-start gap-2 rounded-2xl bg-brand-soft px-4 py-3 text-sm">
+            <input type="checkbox" checked={skipFormer} onChange={(e) => setSkipFormer(e.target.checked)} disabled={running} className="mt-0.5 size-4 accent-brand" />
+            <span>
+              <b>Ne déposer que les documents des salariés présents.</b> Ceux des personnes parties restent dans la liste, grisés, et ne sont pas envoyés. Décoche pour tout déposer.
+            </span>
+          </label>
           <label className="mb-3 flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
             <span>
@@ -270,7 +282,7 @@ export function BulkUpload({ people }: { people: Person[] }) {
           )}
           <ul className="divide-y divide-line">
             {rows.map((r, i) => (
-              <li key={`${r.file.name}-${i}`} className="grid items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px_130px_90px]">
+              <li key={`${r.file.name}-${i}`} className={`grid items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px_130px_90px] ${r.state !== "done" && skipped(r) ? "opacity-45" : ""}`}>
                 <span className="truncate text-sm" title={r.file.name}>
                   {r.file.name}
                 </span>
@@ -288,7 +300,7 @@ export function BulkUpload({ people }: { people: Person[] }) {
                   <option value="AUTRE">Autre</option>
                 </select>
                 <span className="text-right text-[13px] font-semibold">
-                  {r.state === "done" ? <span className="text-emerald-700">✓ Rangé</span> : r.state === "sending" ? <span className="text-muted">Envoi…</span> : r.state === "error" ? <span className="text-rose-700" title={r.error}>Refusé</span> : r.userId ? <span className="text-muted">Prêt</span> : <span className="text-amber-700">À vérifier</span>}
+                  {r.state === "done" ? <span className="text-emerald-700">✓ Rangé</span> : r.state === "sending" ? <span className="text-muted">Envoi…</span> : r.state === "error" ? <span className="text-rose-700" title={r.error}>Refusé</span> : r.userId && skipped(r) ? <span className="text-muted">Ignoré</span> : r.userId ? <span className="text-muted">Prêt</span> : <span className="text-amber-700">À vérifier</span>}
                 </span>
                 {r.state === "error" && <span className="text-[12px] text-rose-700 sm:col-span-4">{r.error}</span>}
               </li>
