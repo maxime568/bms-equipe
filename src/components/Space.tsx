@@ -111,6 +111,8 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
   const unique = (rows: typeof everyoneOut) => [...new Map(rows.map((r) => [r.user.id, r.user])).values()];
   const absent = unique(everyoneOut.filter((r) => r.type.counter !== "TELETRAVAIL"));
   const remote = unique(everyoneOut.filter((r) => r.type.counter === "TELETRAVAIL")).filter((p) => !absent.some((a) => a.id === p.id));
+  // Les cartes d'anniversaire couvrent la semaine en cours, jusqu'à dimanche inclus.
+  const toSunday = (7 - now.getUTCDay()) % 7;
   const birthdays = (
     await db.user.findMany({
       where: {
@@ -133,7 +135,7 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
         inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000),
       };
     })
-    .filter((b) => b.inDays <= 14)
+    .filter((b) => b.inDays <= toSunday)
     .sort((a, b) => a.inDays - b.inDays)
     .slice(0, 8);
   // Le bandeau suit le moment : anniversaire, veille de congés, sinon l'heure qu'il est à Maurice.
@@ -166,7 +168,7 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
       const { date, inDays } = inDaysOf(c.startDate!);
       const years = date.getUTCFullYear() - c.startDate!.getUTCFullYear();
       // Les anniversaires d'ancienneté ont leur carte, à côté des anniversaires.
-      if (inDays <= 14 && years >= 1) jubilees.push({ id: c.id, name: c.name, date, inDays, years });
+      if (inDays <= toSunday && years >= 1) jubilees.push({ id: c.id, name: c.name, date, inDays, years });
     }
   }
   if (user.startDate) {
