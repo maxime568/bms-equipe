@@ -11,6 +11,7 @@ type Person = { id: string; name: string };
 type Kind = "CONTRAT" | "AVENANT" | "AUTRE";
 type Row = {
   file: File;
+  folder?: string;
   userId: string;
   kind: Kind;
   state: "todo" | "sending" | "done" | "error";
@@ -98,6 +99,16 @@ function readList(text: string) {
   return hints;
 }
 
+/** Certains zips rangent les noms accentués en UTF-8 sans le dire : « ChloÃ© » redevient « Chloé ». */
+function fixName(name: string) {
+  if ([...name].some((c) => c.charCodeAt(0) > 255)) return name;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(name, (c) => c.charCodeAt(0)));
+  } catch {
+    return name;
+  }
+}
+
 const kindOf = (type: string): Kind | null => (/avenant|prolong|annexe|amend/i.test(type) ? "AVENANT" : /contrat|convention|contract/i.test(type) ? "CONTRAT" : type.trim() ? "AUTRE" : null);
 
 const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.test(filename) ? "AVENANT" : /contra[ct]|coe|employment/i.test(filename) ? "CONTRAT" : "AUTRE");
@@ -118,13 +129,40 @@ export function BulkUpload({ people }: { people: Person[] }) {
   const router = useRouter();
   const patch = (i: number, change: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...change } : r)));
   // La liste, quand elle connaît le fichier, l'emporte sur ce que le nom du fichier laisse deviner.
-  const place = (file: File, hints: Map<string, Hint | null> | null) => {
+  // Dans un zip, le nom du dossier compte aussi : Factorial range parfois les fichiers par salarié.
+  const place = (file: File, hints: Map<string, Hint | null> | null, folder = "") => {
     const hint = hints?.get(stem(file.name));
-    return { userId: (hint && guess(hint.owner, index)) || guess(file.name, index), kind: (hint && kindOf(hint.type)) || guessKind(file.name) };
+    return { folder, userId: (hint && guess(hint.owner, index)) || guess(file.name, index) || (folder ? guess(`${folder} ${file.name}`, index) : ""), kind: (hint && kindOf(hint.type)) || guessKind(file.name) };
+  };
+  /** Ouvre un zip dans le navigateur : rien n'est envoyé tant que la RH n'a pas relu la liste. */
+  const unzip = async (zip: File) => {
+    const { unzipSync } = await import("fflate");
+    const out: { file: File; folder: string }[] = [];
+    for (const [path, data] of Object.entries(unzipSync(new Uint8Array(await zip.arrayBuffer())))) {
+      const parts = fixName(path).split("/");
+      const name = parts.pop() ?? "";
+      if (!name || name.startsWith(".") || parts.includes("__MACOSX") || !data.length) continue;
+      out.push({ file: new File([data as BlobPart], name), folder: parts.join(" ") });
+    }
+    return out;
   };
   const add = async (files: FileList | null) => {
     if (!files) return;
-    const all = [...files];
+    const all: File[] = [];
+    const folders = new Map<File, string>();
+    let broken = "";
+    for (const f of files) {
+      if (!/\.zip$/i.test(f.name)) all.push(f);
+      else
+        try {
+          for (const inside of await unzip(f)) {
+            all.push(inside.file);
+            folders.set(inside.file, inside.folder);
+          }
+        } catch {
+          broken = f.name;
+        }
+    }
     let hints = list;
     const csv = all.find((f) => /\.csv$/i.test(f.name));
     if (csv) {
@@ -135,8 +173,9 @@ export function BulkUpload({ people }: { people: Person[] }) {
         setListNote(`Liste « ${csv.name} » lue : ${read.size} fichiers décrits.`);
       } else setListNote(`Liste « ${csv.name} » non reconnue : il faut une colonne pour le nom du fichier et une pour le propriétaire.`);
     }
+    if (broken) setListNote(`Le zip « ${broken} » n'a pas pu être ouvert : dézippe-le sur ton ordinateur et glisse les fichiers.`);
     const docs = all.filter((f) => !/\.csv$/i.test(f.name));
-    setRows((current) => [...current.map((r) => (r.state === "done" || !csv ? r : { ...r, ...place(r.file, hints) })), ...docs.map((file) => ({ file, ...place(file, hints), state: "todo" as const }))]);
+    setRows((current) => [...current.map((r) => (r.state === "done" || !csv ? r : { ...r, ...place(r.file, hints, r.folder) })), ...docs.map((file) => ({ file, ...place(file, hints, folders.get(file)), state: "todo" as const }))]);
   };
 
   const ready = rows.filter((r) => r.state !== "done" && r.userId);
@@ -188,9 +227,9 @@ export function BulkUpload({ people }: { people: Person[] }) {
         }}
       >
         <Glyph name="folder" size={28} className="text-muted" />
-        <b>Glisse les fichiers ici, ou clique pour les choisir</b>
+        <b>Glisse les fichiers ou les zips ici, ou clique pour les choisir</b>
         <span className="text-[13px] text-muted">PDF, JPG, PNG ou DOCX · 8 Mo au plus par fichier</span>
-        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.csv" className="hidden" onChange={(e) => add(e.target.files)} />
+        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.csv,.zip" className="hidden" onChange={(e) => add(e.target.files)} />
       </label>
       <p className="mt-2 text-[13px] text-muted">
         Tu as une liste « fichier → propriétaire » en CSV (celle faite en téléchargeant depuis Factorial) ? Glisse-la avec les fichiers, avant ou après : elle sert à retrouver le salarié et le type, elle n'est pas enregistrée.
