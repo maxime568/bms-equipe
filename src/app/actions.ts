@@ -723,7 +723,7 @@ export async function undoTotem(value: string): Promise<Result> {
   return { ok: true, message: "Dernière remise annulée." };
 }
 
-/** « Devine qui ? » : un seul pari par personne et par semaine, sur l'un des quatre noms proposés. */
+/** « Devine qui ? » : un seul pari par personne et par semaine, sur l'un des noms proposés. */
 export async function guessWho(pickId: string): Promise<Result> {
   const actor = await requireUser();
   if (typeof pickId !== "string") return fail("Choisis un nom.");
