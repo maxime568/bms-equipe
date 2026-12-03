@@ -8,8 +8,12 @@ const ICON = "https://bms-inter.com/cdn/shop/files/BMS-Logo_Star-only_ff708f11-b
 
 export const metadata: Metadata = {
   icons: { icon: [{ url: `${ICON}&height=64&width=64`, type: "image/png" }], apple: `${ICON}&height=180&width=180` },
+  // Adresse publique de l'outil : elle sert à construire le lien de l'image d'aperçu (Slack, WhatsApp…).
+  metadataBase: new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000"),
   title: "BMS Team",
-  description: "Congés, équipe et documents de BMS International",
+  description: "Congés, équipe et vie d'équipe de BMS International",
+  openGraph: { title: "BMS Team", description: "Congés, équipe et vie d'équipe de BMS International", siteName: "BMS Team", locale: "fr_FR", type: "website" },
+  twitter: { card: "summary_large_image" },
   robots: { index: false, follow: false },
 };
 
