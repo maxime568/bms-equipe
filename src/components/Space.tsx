@@ -3,7 +3,7 @@ import { CountUp } from "@/components/Gauge";
 import { HolidayWorkedDialog, RequestDialog } from "@/components/RequestDialog";
 import { RequestRow } from "@/components/RequestRow";
 import { YearCalendar } from "@/components/YearCalendar";
-import { Avatar, Glyph, fr } from "@/components/ui";
+import { Avatar, BannerArt, Glyph, fr } from "@/components/ui";
 import type { User } from "@prisma/client";
 import { canSeeDetails } from "@/lib/auth";
 import { photoOf } from "@/lib/photos";
@@ -120,33 +120,40 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
 
   return (
     <>
-      <header className="rise mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="eyebrow mb-1.5 first-letter:uppercase">{readOnly ? `Tu vois l'espace de ${user.name}, tel qu'il s'affiche pour lui ou elle` : formatRange(now, now)}</p>
-          <h1 className="h1">{readOnly ? user.name : `Bonjour ${firstName}`}</h1>
-          <p className="mt-1.5 text-sm text-muted">
-            {next ? (
-              <>
-                Prochaine absence <b className="font-semibold text-ink">{daysToNext === 1 ? "demain" : `dans ${daysToNext} jours`}</b> : {formatRange(next.startDate, next.endDate, next.part)}.
-              </>
-            ) : (
-              "Aucune absence prévue pour l'instant."
-            )}
-          </p>
-        </div>
-        {!readOnly && (
-          <div className="flex flex-wrap gap-2">
-            <HolidayWorkedDialog holidays={recentHolidays} className="btn-secondary" />
-            <RequestDialog types={dialog.types} people={dialog.people} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={user.policy === "DIRECTION" ? null : (manager?.name ?? null)} taken={taken} floating />
+      <header className="banner rise mb-6 px-6 py-7 md:px-9 md:py-9">
+        <BannerArt />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="rounded-full bg-white ring-2 ring-white/40 max-sm:hidden">
+              <Avatar name={user.name} size={64} photo={photo(user.id)} />
+            </div>
+            <div className="min-w-0">
+              <p className="mb-1 text-[12.5px] font-medium text-white/65 first-letter:uppercase">{readOnly ? `Tu vois l'espace de ${user.name}, tel qu'il s'affiche pour lui ou elle` : formatRange(now, now)}</p>
+              <h1 className="h1 !text-white">{readOnly ? user.name : `Bonjour ${firstName}`}</h1>
+              <p className="mt-1.5 text-sm text-white/75">
+                {next ? (
+                  <>
+                    Prochaine absence <b className="font-semibold text-white">{daysToNext === 1 ? "demain" : `dans ${daysToNext} jours`}</b> : {formatRange(next.startDate, next.endDate, next.part)}.
+                  </>
+                ) : (
+                  "Aucune absence prévue pour l'instant."
+                )}
+              </p>
+            </div>
           </div>
-        )}
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2">
+              <HolidayWorkedDialog holidays={recentHolidays} className="btn btn-glass" />
+              <RequestDialog types={dialog.types} people={dialog.people} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={user.policy === "DIRECTION" ? null : (manager?.name ?? null)} taken={taken} floating className="btn btn-sun max-md:hidden" />
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <section className="card rise p-5" style={{ "--i": 1 } as React.CSSProperties}>
+        <section className="card pop rise p-5" style={{ "--i": 1, "--pop": "#0fa89b33" } as React.CSSProperties}>
           <div className="flex items-center justify-between">
             <h2 className="eyebrow">Congés {year}</h2>
-            <span className="size-2 rounded-full bg-lagoon" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="display text-[40px] leading-none text-ink">{summary.unlimited ? "Illimité" : <CountUp value={summary.leave.available} />}</span>
@@ -166,10 +173,9 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           )}
         </section>
 
-        <section className="card rise p-5" style={{ "--i": 2 } as React.CSSProperties}>
+        <section className="card pop rise p-5" style={{ "--i": 2, "--pop": "#7c5cd633" } as React.CSSProperties}>
           <div className="flex items-center justify-between">
             <h2 className="eyebrow">Télétravail {year}</h2>
-            <span className="size-2 rounded-full bg-[#7c5cd6]" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="display text-[40px] leading-none text-ink">{summary.unlimited ? "Illimité" : <CountUp value={summary.remote.left} />}</span>
@@ -179,10 +185,9 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           <p className="text-[13px] text-muted">{summary.unlimited ? `${fr(summary.remote.taken)} j pris cette année.` : `${fr(summary.remote.taken + summary.remote.pending)} j posés sur ${fr(summary.remote.quota)}.`}</p>
         </section>
 
-        <section className="card rise p-5" style={{ "--i": 3 } as React.CSSProperties}>
+        <section className="card pop rise p-5" style={{ "--i": 3, "--pop": "#ff983855" } as React.CSSProperties}>
           <div className="flex items-center justify-between">
             <h2 className="eyebrow">Prochaine absence</h2>
-            <span className="size-2 rounded-full bg-accent" />
           </div>
           {next ? (
             <>
@@ -251,8 +256,8 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="space-y-6">
+      <div className="flex flex-col gap-6">
+        <div className="order-2 grid items-start gap-6 md:grid-cols-2">
           <section className="card rise p-5 md:p-6" style={{ "--i": 4 } as React.CSSProperties}>
             <h2 className="h2 mb-1">À venir</h2>
             {upcoming.length === 0 ? (
@@ -305,7 +310,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           </section>
         </div>
 
-        <section className="card rise p-5 md:p-6" style={{ "--i": 4 } as React.CSSProperties}>
+        <section className="card rise order-1 p-5 md:p-6" style={{ "--i": 4 } as React.CSSProperties}>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Link href={`${basePath}?annee=${year - 1}`} scroll={false} className="flex size-9 items-center justify-center rounded-full border border-line hover:border-ink" aria-label="Année précédente">

@@ -380,3 +380,106 @@ button.day:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Bandeau d'accueil : un coucher de soleil sur le lagon, aux couleurs de la marque. */
+.banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  color: #fff;
+  background: linear-gradient(112deg, #23142f 0%, #4a2260 52%, #7a3277 100%);
+  box-shadow: 0 18px 40px -24px rgba(74, 34, 96, 0.7);
+}
+.banner-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: min(62%, 560px);
+  pointer-events: none;
+}
+.banner-sun {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: sun 7s ease-in-out infinite alternate;
+}
+.banner-wave {
+  animation: wave 9s ease-in-out infinite alternate;
+}
+@keyframes sun {
+  to {
+    transform: translateY(-6px) scale(1.04);
+  }
+}
+@keyframes wave {
+  to {
+    transform: translateX(-18px);
+  }
+}
+.btn-glass {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(6px);
+}
+.btn-glass:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.btn-sun {
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+.btn-sun:hover {
+  filter: brightness(1.06);
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-sun,
+  .banner-wave {
+    animation: none;
+  }
+}
+
+/* Carte avec une pastille de couleur dans le coin : un peu de relief sans gêner la lecture. */
+.pop {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.pop::after {
+  content: "";
+  position: absolute;
+  top: -34px;
+  right: -34px;
+  width: 104px;
+  height: 104px;
+  border-radius: 9999px;
+  background: var(--pop, var(--color-brand-soft));
+  transition: transform 0.5s var(--ease-spring);
+  pointer-events: none;
+}
+.pop:hover::after {
+  transform: scale(1.18);
+}
+.pop > * {
+  position: relative;
+  z-index: 1;
+}
+.dropzone {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 2px dashed #cfc6dc;
+  border-radius: 20px;
+  background: #fff;
+  padding: 36px 24px;
+  text-align: center;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+.dropzone:hover,
+.dropzone[data-over="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+}

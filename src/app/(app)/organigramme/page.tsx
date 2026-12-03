@@ -1,7 +1,7 @@
 import { photoOf } from "@/lib/photos";
 import { OrgTree, type OrgNode } from "@/components/OrgTree";
 import { Avatar, PageHeader, Tabs } from "@/components/ui";
-import { isHR, requireUser } from "@/lib/auth";
+import { isHR, requireUser, visibleUserIds } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { today as currentDay, cleanTitle } from "@/lib/rules";
 
@@ -58,13 +58,25 @@ export default async function OrgChartPage({
         startDate: { lte: now },
         endDate: { gte: now },
       },
-      select: { userId: true, type: { select: { counter: true } } },
+      select: { userId: true, type: { select: { counter: true, name: true } } },
     }),
   ]);
   const status = new Map(
     away.map((a) => [
       a.userId,
       a.type.counter === "TELETRAVAIL" ? "remote" : "out",
+    ]),
+  );
+  // Le motif précis (maladie, congé…) n'est montré qu'à ceux qui ont le droit de le voir ; les autres lisent « Absent·e ».
+  const scope = await visibleUserIds(user);
+  const reason = new Map(
+    away.map((a) => [
+      a.userId,
+      a.type.counter === "TELETRAVAIL"
+        ? "En télétravail aujourd'hui"
+        : scope === "ALL" || scope.includes(a.userId)
+          ? `${a.type.name} aujourd'hui`
+          : "Absent·e aujourd'hui",
     ]),
   );
   const teamNames = [
@@ -217,7 +229,6 @@ export default async function OrgChartPage({
                 </div>
                 <ul className="divide-y divide-line">
                   {members.map((m) => {
-                    const head = leads(members[0]) ? members[0] : null;
                     const boss = m.managerId ? nodes.get(m.managerId) : null;
                     return (
                       <li
@@ -235,13 +246,6 @@ export default async function OrgChartPage({
                             {cleanTitle(m.jobTitle) || "—"}
                           </div>
                         </div>
-                        {/* Le manager n'est rappelé que s'il n'est pas le ou la responsable affiché en tête de l'équipe. */}
-                        {boss && boss.id !== head?.id && (
-                          <span className="shrink-0 text-right text-[12px] leading-tight text-muted">
-                            Manager
-                            <span className="block font-medium text-ink">{boss.name}</span>
-                          </span>
-                        )}
                         {/* Clin d'œil : la direction, sans manager, rend des comptes aux clients. */}
                         {!boss && team === "Direction" && (
                           <span className="shrink-0 text-right text-[12px] leading-tight text-muted">
@@ -250,9 +254,13 @@ export default async function OrgChartPage({
                           </span>
                         )}
                         {status.get(m.id) && (
-                          <span
-                            className={`size-2.5 rounded-full ${status.get(m.id) === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`}
-                          />
+                          <span className="group/dot relative flex shrink-0 items-center gap-1.5 text-[12px] text-muted">
+                            <span className={`size-2.5 rounded-full ${status.get(m.id) === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`} />
+                            {status.get(m.id) === "out" ? "Absent·e" : "Télétravail"}
+                            <span role="tooltip" className="pointer-events-none absolute right-0 bottom-full z-20 mb-1.5 hidden w-max rounded-lg bg-ink px-2.5 py-1.5 text-[12px] text-white shadow-xl group-hover/dot:block">
+                              {reason.get(m.id)}
+                            </span>
+                          </span>
                         )}
                       </li>
                     );

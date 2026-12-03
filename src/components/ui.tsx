@@ -113,3 +113,33 @@ export function Empty({ children, icon = "inbox" }: { children: React.ReactNode;
 
 /** Nombre de jours, à la française : 1,5. */
 export const fr = (n: number) => (Math.round(n * 2) / 2 || 0).toLocaleString("fr-FR");
+
+/** Décor du bandeau d'accueil : soleil, halo et vagues du lagon. Purement décoratif. */
+export function BannerArt() {
+  return (
+    <svg className="banner-art" viewBox="0 0 560 220" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="banner-fade" x1="0" x2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="1" />
+        </linearGradient>
+        <mask id="banner-mask">
+          <rect width="560" height="220" fill="url(#banner-fade)" />
+        </mask>
+      </defs>
+      <g mask="url(#banner-mask)">
+        <circle cx="400" cy="150" r="150" fill="none" stroke="#fff" strokeOpacity="0.07" />
+        <circle cx="400" cy="150" r="112" fill="none" stroke="#fff" strokeOpacity="0.1" />
+        <circle cx="400" cy="150" r="76" fill="#ff9838" fillOpacity="0.18" />
+        <circle className="banner-sun" cx="400" cy="150" r="52" fill="#ff9838" />
+        <circle cx="508" cy="46" r="5" fill="#ee4c74" />
+        <circle cx="262" cy="64" r="3" fill="#fff" fillOpacity="0.5" />
+        <circle cx="470" cy="92" r="2.5" fill="#fff" fillOpacity="0.6" />
+        <g className="banner-wave">
+          <path d="M120 172c40-16 70 14 110 0s70-14 110 0 70 14 110 0 70-14 130 0v60H120z" fill="#0fa89b" />
+          <path d="M100 192c40-14 70 12 110 0s70-12 110 0 70 12 110 0 70-12 150 0v40H100z" fill="#0b7d73" />
+        </g>
+      </g>
+    </svg>
+  );
+}

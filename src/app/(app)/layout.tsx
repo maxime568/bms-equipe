@@ -159,7 +159,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <SignOutButton />
       </header>
       <main className="min-w-0 flex-1 px-4 pt-6 pb-28 md:px-10 md:py-9">
-        <div className="mx-auto max-w-[1160px]">
+        <div className="mx-auto max-w-[1480px]">
           {hr && !live && (
             <p className="rise mb-6 flex items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-muted" role="status">
               <span className="size-1.5 shrink-0 rounded-full bg-lagoon" />

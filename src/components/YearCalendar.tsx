@@ -13,7 +13,8 @@ const joins = (a?: DayMark, b?: DayMark) => Boolean(a && b && !a.half && !b.half
  */
 export function YearCalendar({ year, marks, holidays, today, lastWednesdayOff }: { year: number; marks: Record<string, DayMark>; holidays: Record<string, string>; today: string; lastWednesdayOff: boolean }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-3 xl:grid-cols-4">
+    <div className="@container">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-7 @md:grid-cols-3 @xl:grid-cols-4 @5xl:grid-cols-6">
       {MONTHS.map((name, m) => {
         const first = utc(year, m, 1);
         const cells: (Date | null)[] = Array.from({ length: (first.getUTCDay() + 6) % 7 }, () => null);
@@ -68,6 +69,7 @@ export function YearCalendar({ year, marks, holidays, today, lastWednesdayOff }:
           </div>
         );
       })}
+    </div>
     </div>
   );
 }

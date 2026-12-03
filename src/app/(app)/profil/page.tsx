@@ -3,7 +3,7 @@ import { photoOf } from "@/lib/photos";
 import { saveProfile } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { DocumentList } from "@/components/DocumentList";
-import { Avatar } from "@/components/ui";
+import { Avatar, BannerArt } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
@@ -65,28 +65,29 @@ export default async function ProfilePage() {
 
   return (
     <>
-      <section className="card rise mb-6 flex flex-wrap items-center gap-5 p-5 md:p-6">
-        <Avatar name={user.name} size={72} photo={photo(user.id)} />
-        <div className="min-w-0 flex-1">
-          <h1 className="h1">{user.name}</h1>
-          <p className="mt-1.5 text-sm text-muted">
-            {[user.jobTitle, team?.name].filter(Boolean).join(" · ")} · {user.email}
-          </p>
-          <div className="mt-2">
-            <PhotoForm userId={user.id} hasPhoto={Boolean(photo(user.id))} />
+      <section className="banner rise mb-6 px-6 py-7 md:px-9 md:py-8">
+        <BannerArt />
+        <div className="relative flex flex-wrap items-center gap-5">
+          <div className="rounded-full bg-white ring-2 ring-white/40">
+            <Avatar name={user.name} size={76} photo={photo(user.id)} />
           </div>
-        </div>
-        <div className="w-full sm:w-56">
-          <div className="flex items-baseline justify-between text-[13px]">
-            <b className="font-semibold">{completion === 100 ? "Profil complet" : "Profil à compléter"}</b>
-            <span className="text-muted">{completion} %</span>
+          <div className="min-w-0 flex-1">
+            <h1 className="h1 !text-white">{user.name}</h1>
+            <p className="mt-1.5 text-sm text-white/75">
+              {[user.jobTitle, team?.name].filter(Boolean).join(" · ")} · {user.email}
+            </p>
+            <div className="mt-3 flex max-w-xs items-center gap-3 text-[12.5px] text-white/80">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/20">
+                <div className="h-full rounded-full bg-accent" style={{ width: `${completion}%` }} />
+              </div>
+              {completion === 100 ? "Profil complet" : `Profil complété à ${completion} %`}
+            </div>
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eeebf2]">
-            <div className="h-full rounded-full bg-brand" style={{ width: `${completion}%` }} />
-          </div>
-          <p className="mt-1.5 text-[12px] text-muted">{completion === 100 ? "Merci !" : "Quelques champs ci-dessous."}</p>
         </div>
       </section>
+      <div className="-mt-3 mb-5">
+        <PhotoForm userId={user.id} hasPhoto={Boolean(photo(user.id))} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">

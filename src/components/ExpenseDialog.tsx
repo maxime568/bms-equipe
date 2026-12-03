@@ -8,19 +8,51 @@ import { Modal } from "./Modal";
 import { useAction } from "./useAction";
 
 /** Bouton « Nouvelle note de frais » et sa fenêtre : montant, jour, catégorie, description, justificatif. */
-export function ExpenseDialog({ today, approver }: { today: string; approver: string | null }) {
+export function ExpenseDialog({ today, approver, zone }: { today: string; approver: string | null; zone?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  // Fichier glissé sur la zone de dépôt : il est remis dans le champ du formulaire à l'ouverture.
+  const [dropped, setDropped] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const { pending, run } = useAction();
   const close = () => {
     setOpen(false);
     setFileName("");
+    setDropped(null);
   };
   return (
     <>
-      <button type="button" className="btn-accent" onClick={() => setOpen(true)}>
-        + Nouvelle note de frais
-      </button>
+      {zone ? (
+        <button
+          type="button"
+          className="dropzone rise"
+          data-over={over}
+          onClick={() => setOpen(true)}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOver(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) {
+              setDropped(file);
+              setFileName(file.name);
+            }
+            setOpen(true);
+          }}
+        >
+          <span className="mb-1 flex size-11 items-center justify-center rounded-2xl bg-brand-soft text-xl text-brand">+</span>
+          <b className="text-[15px] text-ink">Dépose ton ticket ici</b>
+          <span className="text-[13px] text-muted">Glisse la photo ou le PDF, ou clique pour le choisir. Tu indiques ensuite le montant.</span>
+        </button>
+      ) : (
+        <button type="button" className="btn-accent" onClick={() => setOpen(true)}>
+          + Nouvelle note de frais
+        </button>
+      )}
       {open && (
         <Modal title="Nouvelle note de frais" subtitle={approver ? `Elle part chez ${approver} pour validation, puis à la Finance.` : "Elle part directement à la Finance."} onClose={close}>
           <form
@@ -86,7 +118,15 @@ export function ExpenseDialog({ today, approver }: { today: string; approver: st
                   <b className="block truncate">{fileName || "Photo du ticket ou facture"}</b>
                   <span className="text-[13px] text-muted">PDF, JPG ou PNG · 8 Mo au plus</span>
                 </span>
-                <input name="file" type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")} />
+                <input
+                  ref={(el) => {
+                    if (el && dropped && !el.files?.length) {
+                      const dt = new DataTransfer();
+                      dt.items.add(dropped);
+                      el.files = dt.files;
+                    }
+                  }}
+                  name="file" type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")} />
               </label>
             </div>
             <div className="flex justify-end gap-2 pt-1">

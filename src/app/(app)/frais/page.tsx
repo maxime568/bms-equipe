@@ -291,7 +291,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         ))}
       </div>
       {mine.length === 0 ? (
-        <Empty icon="receipt">Aucune note de frais pour l'instant. Prends ton ticket en photo et dépose-le ici.</Empty>
+        <ExpenseDialog today={ymd(now)} approver={manager?.name ?? null} zone />
       ) : (
         <section className="card rise p-5 md:p-6" style={{ "--i": 3 } as React.CSSProperties}>
           <h2 className="h2 mb-1">Mes notes de frais</h2>
