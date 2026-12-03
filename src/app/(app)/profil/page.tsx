@@ -179,7 +179,7 @@ export default async function ProfilePage() {
               <p className="text-[13px] text-muted">Tout est facultatif. Tes collègues les découvrent dans « Vie d'équipe » et, de temps en temps, dans un « Le saviez-vous ? » sur leur page d'accueil.</p>
             </div>
             {FUN_FACTS.map((f) => (
-              <div key={f.key} className={f.key === "funFact" ? "sm:col-span-2" : ""}>
+              <div key={f.key} className={f.key === "funFact" || f.key === "funPlace" ? "sm:col-span-2" : ""}>
                 <label className="label" htmlFor={f.key}>
                   {f.mine}
                 </label>
