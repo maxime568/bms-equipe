@@ -518,6 +518,12 @@ async function DocumentsView() {
     }),
   ]);
   const n = (kind: string) => counts.find((c) => c.kind === kind)?._count ?? 0;
+  // Contrôle : chaque salarié présent a-t-il au moins un contrat rangé (visible ou encore à vérifier) ?
+  const perPerson = await db.document.groupBy({ by: ["userId", "kind"], _count: true });
+  const has = (id: string, kind: string) => perPerson.some((d) => d.userId === id && d.kind === kind);
+  const present = people.filter((p) => !p.former);
+  const without = present.filter((p) => !has(p.id, "CONTRAT"));
+  const nothing = without.filter((p) => !perPerson.some((d) => d.userId === p.id && d.kind !== "JUSTIFICATIF"));
   return (
     <>
       <p className="rise mb-4 text-sm text-muted">
@@ -534,6 +540,31 @@ async function DocumentsView() {
         }))}
         people={people}
       />
+      <section className="card rise mt-6 p-5 md:p-6" style={{ "--i": 3 } as React.CSSProperties}>
+        <h2 className="h2 mb-1">Contrôle : un contrat par salarié</h2>
+        <p className="mb-4 max-w-3xl text-sm text-muted">
+          {present.length - without.length} salarié{present.length - without.length > 1 ? "s" : ""} présent{present.length - without.length > 1 ? "s" : ""} sur {present.length} {present.length - without.length > 1 ? "ont" : "a"} au moins un document classé « Contrat » (visible ou encore à vérifier). Un contrat rangé par erreur en « Autre » ne compte pas : ouvre la fiche pour corriger.
+        </p>
+        {without.length === 0 ? (
+          <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Tout le monde a son contrat.</p>
+        ) : (
+          <>
+            <p className="mb-2 text-sm font-semibold text-amber-800">
+              {without.length} sans contrat{nothing.length > 0 ? `, dont ${nothing.length} sans aucun document` : ""} :
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {without.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/rh/salaries/${p.id}`} className={`inline-block rounded-full border px-3 py-1 text-[13px] hover:border-brand ${nothing.includes(p) ? "border-amber-400 bg-amber-50" : "border-line bg-white"}`} title={nothing.includes(p) ? "Aucun document" : "A d'autres documents, mais pas de contrat"}>
+                    {p.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[12px] text-muted">En jaune : aucun document du tout. En blanc : des documents, mais aucun classé « Contrat ».</p>
+          </>
+        )}
+      </section>
     </>
   );
 }
