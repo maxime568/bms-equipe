@@ -74,6 +74,12 @@ export const authOptions: NextAuthOptions = {
       if (allowedDomain && !email.endsWith(`@${allowedDomain}`)) return false;
 
       const existing = await db.user.findUnique({ where: { email } });
+      // Un administrateur déclaré dans ADMIN_EMAILS ne peut pas se retrouver enfermé dehors :
+      // à la connexion, son compte est réactivé et retrouve ses droits.
+      if (existing && adminEmails.includes(email)) {
+        if (!existing.active || existing.role !== "ADMIN") await db.user.update({ where: { id: existing.id }, data: { active: true, role: "ADMIN" } });
+        return true;
+      }
       if (existing) return existing.active && (existing.role === "ADMIN" || (await accessOpen()));
 
       // Seuls les administrateurs déclarés sont créés à leur première connexion ;

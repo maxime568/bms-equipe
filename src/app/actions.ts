@@ -383,7 +383,11 @@ export async function saveEmployee(form: FormData): Promise<Result> {
   const teamName = text(form, "team");
   const team = teamName ? await db.team.upsert({ where: { name: teamName }, update: {}, create: { name: teamName } }) : null;
   const policy = (["STANDARD", "STAGIAIRE", "DIRECTION"].includes(text(form, "policy")) ? text(form, "policy") : "STANDARD") as Policy;
-  const data = { email, name, jobTitle: text(form, "jobTitle").slice(0, 120), teamId: team?.id ?? null, managerId, policy, startDate, endDate, wraCovered: form.get("wraCovered") === "on", active: form.get("active") !== "off" };
+  // La case « Compte actif » est doublée d'un champ caché « off » : le compte reste actif dès que la case est cochée.
+  // (Lire seulement la première valeur désactivait le compte à chaque enregistrement.)
+  const active = !form.has("active") || form.getAll("active").includes("on");
+  if (id === actor.id && !active) return fail("Tu ne peux pas désactiver ton propre compte.");
+  const data = { email, name, jobTitle: text(form, "jobTitle").slice(0, 120), teamId: team?.id ?? null, managerId, policy, startDate, endDate, wraCovered: form.get("wraCovered") === "on", active };
   // Seul un administrateur peut donner ou retirer des droits RH ou administrateur.
   const role = actor.role === "ADMIN" && ["ADMIN", "RH", "SALARIE"].includes(text(form, "role")) ? { role: text(form, "role") as Role } : {};
   // Même chose pour l'accès Finance. Le champ caché « financeField » dit que la case était bien dans le formulaire.
