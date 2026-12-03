@@ -35,6 +35,71 @@ function guess(filename: string, people: { id: string; tokens: string[] }[]) {
   return complete.length === 1 ? complete[0].id : "";
 }
 
+/** Lit un tableau CSV (séparateur virgule ou point-virgule, guillemets acceptés). */
+function parseCsv(text: string) {
+  const sep = (text.split("\n")[0].match(/;/g)?.length ?? 0) > (text.split("\n")[0].match(/,/g)?.length ?? 0) ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') cell += text[++i];
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) {
+      row.push(cell);
+      cell = "";
+    }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      if (row.some((x) => x.trim())) rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  row.push(cell);
+  if (row.some((x) => x.trim())) rows.push(row);
+  return rows;
+}
+
+type Hint = { owner: string; type: string };
+const stem = (name: string) => plain(name.replace(/\.[a-z0-9]+$/i, ""));
+
+/**
+ * Liste « fichier → propriétaire » (celle préparée en téléchargeant les documents de Factorial).
+ * Les colonnes sont reconnues à leur titre : nom d'origine du fichier, propriétaire, type, nom proposé.
+ * Un nom de fichier porté par deux personnes différentes est écarté : la RH choisira.
+ */
+function readList(text: string) {
+  const [head, ...lines] = parseCsv(text.replace(/^\uFEFF/, ""));
+  if (!head) return null;
+  const titles = head.map(plain);
+  const col = (...tests: RegExp[]) => tests.map((t) => titles.findIndex((h) => t.test(h))).find((i) => i >= 0) ?? -1;
+  const file = col(/origine|original/, /fichier|file/);
+  const owner = col(/propri|owner|salari|employ|collab/);
+  const type = col(/type/);
+  const proposed = col(/propos|nouveau|new/);
+  if (file < 0 || owner < 0) return null;
+  const hints = new Map<string, Hint | null>();
+  const put = (key: string, hint: Hint) => {
+    if (!key) return;
+    const known = hints.get(key);
+    hints.set(key, known === undefined || (known && known.owner === hint.owner) ? hint : null);
+  };
+  for (const line of lines) {
+    const hint = { owner: line[owner] ?? "", type: type >= 0 ? (line[type] ?? "") : "" };
+    put(stem(line[file] ?? ""), hint);
+    if (proposed >= 0 && proposed !== file) put(stem(line[proposed] ?? ""), hint);
+  }
+  return hints;
+}
+
+const kindOf = (type: string): Kind | null => (/avenant|prolong|annexe|amend/i.test(type) ? "AVENANT" : /contrat|convention|contract/i.test(type) ? "CONTRAT" : type.trim() ? "AUTRE" : null);
+
 const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.test(filename) ? "AVENANT" : /contra[ct]|coe|employment/i.test(filename) ? "CONTRAT" : "AUTRE");
 
 /**
@@ -43,23 +108,36 @@ const guessKind = (filename: string): Kind => (/avenant|amendment|addendum/i.tes
  * la RH vérifie et corrige avant d'envoyer. Les fichiers sont chiffrés à l'arrivée.
  */
 export function BulkUpload({ people }: { people: Person[] }) {
-  const index = useMemo(() => people.map((p) => ({ id: p.id, tokens: plain(p.name).split(" ").filter((t) => t.length >= 2) })), [people]);
+  // « (parti·e) » est un repère d'affichage : il ne fait pas partie du nom à retrouver dans les fichiers.
+  const index = useMemo(() => people.map((p) => ({ id: p.id, tokens: plain(p.name.replace(/\(parti.*\)$/, "")).split(" ").filter((t) => t.length >= 2) })), [people]);
+  const [list, setList] = useState<Map<string, Hint | null> | null>(null);
+  const [listNote, setListNote] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [running, setRunning] = useState(false);
   const [checked, setChecked] = useState(false);
   const router = useRouter();
   const patch = (i: number, change: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...change } : r)));
-  const add = (files: FileList | null) =>
-    files &&
-    setRows((list) => [
-      ...list,
-      ...[...files].map((file) => ({
-        file,
-        userId: guess(file.name, index),
-        kind: guessKind(file.name),
-        state: "todo" as const,
-      })),
-    ]);
+  // La liste, quand elle connaît le fichier, l'emporte sur ce que le nom du fichier laisse deviner.
+  const place = (file: File, hints: Map<string, Hint | null> | null) => {
+    const hint = hints?.get(stem(file.name));
+    return { userId: (hint && guess(hint.owner, index)) || guess(file.name, index), kind: (hint && kindOf(hint.type)) || guessKind(file.name) };
+  };
+  const add = async (files: FileList | null) => {
+    if (!files) return;
+    const all = [...files];
+    let hints = list;
+    const csv = all.find((f) => /\.csv$/i.test(f.name));
+    if (csv) {
+      const read = readList(await csv.text());
+      if (read) {
+        hints = read;
+        setList(read);
+        setListNote(`Liste « ${csv.name} » lue : ${read.size} fichiers décrits.`);
+      } else setListNote(`Liste « ${csv.name} » non reconnue : il faut une colonne pour le nom du fichier et une pour le propriétaire.`);
+    }
+    const docs = all.filter((f) => !/\.csv$/i.test(f.name));
+    setRows((current) => [...current.map((r) => (r.state === "done" || !csv ? r : { ...r, ...place(r.file, hints) })), ...docs.map((file) => ({ file, ...place(file, hints), state: "todo" as const }))]);
+  };
 
   const ready = rows.filter((r) => r.state !== "done" && r.userId);
   const unmatched = rows.filter((r) => !r.userId && r.state !== "done").length;
@@ -112,8 +190,12 @@ export function BulkUpload({ people }: { people: Person[] }) {
         <Glyph name="folder" size={28} className="text-muted" />
         <b>Glisse les fichiers ici, ou clique pour les choisir</b>
         <span className="text-[13px] text-muted">PDF, JPG, PNG ou DOCX · 8 Mo au plus par fichier</span>
-        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" className="hidden" onChange={(e) => add(e.target.files)} />
+        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.csv" className="hidden" onChange={(e) => add(e.target.files)} />
       </label>
+      <p className="mt-2 text-[13px] text-muted">
+        Tu as une liste « fichier → propriétaire » en CSV (celle faite en téléchargeant depuis Factorial) ? Glisse-la avec les fichiers, avant ou après : elle sert à retrouver le salarié et le type, elle n'est pas enregistrée.
+        {listNote && <b className="ml-1 text-ink">{listNote}</b>}
+      </p>
 
       {rows.length > 0 && (
         <>
