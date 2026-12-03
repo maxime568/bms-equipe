@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export type NavItem = { href: string; label: string; short?: string; icon: keyof typeof ICONS; count?: number };
+export type NavItem = {
+  href: string;
+  label: string;
+  short?: string;
+  icon: keyof typeof ICONS;
+  count?: number;
+  section?: string;
+};
 
 const ICONS = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -19,7 +26,7 @@ const ICONS = {
 
 function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
   );
@@ -31,15 +38,22 @@ const isActive = (pathname: string, href: string) => (href === "/" ? pathname ==
 export function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav className="hidden flex-col gap-1 md:flex">
-      {items.map((item) => {
+    <nav className="hidden flex-col gap-0.5 md:flex">
+      {items.map((item, i) => {
         const active = isActive(pathname, item.href);
+        const heading = item.section && item.section !== items[i - 1]?.section ? item.section : null;
         return (
-          <Link key={item.href} href={item.href} className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-all duration-200 ${active ? "bg-white/15 font-semibold text-white" : "text-white/75 hover:translate-x-0.5 hover:bg-white/10 hover:text-white"}`}>
-            <Icon name={item.icon} />
-            <span className="flex-1">{item.label}</span>
-            {item.count ? <span className="pulse-dot rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-ink">{item.count}</span> : null}
-          </Link>
+          <div key={item.href}>
+            {heading && <div className="px-2.5 pt-5 pb-1.5 text-[11px] font-medium tracking-wide text-white/40">{heading}</div>}
+            <Link href={item.href} aria-current={active ? "page" : undefined} className={`relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors duration-150 ${active ? "bg-white/[0.09] font-semibold text-white" : "font-medium text-white/65 hover:bg-white/[0.05] hover:text-white"}`}>
+              {active && <span className="absolute top-2 bottom-2 -left-3 w-[3px] rounded-r-full bg-accent" />}
+              <span className={active ? "text-white" : "text-white/55"}>
+                <Icon name={item.icon} />
+              </span>
+              <span className="flex-1">{item.label}</span>
+              {item.count ? <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-accent px-1.5 text-[11px] font-bold text-ink">{item.count}</span> : null}
+            </Link>
+          </div>
         );
       })}
     </nav>
@@ -52,12 +66,12 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   // Cinq onglets au plus sur téléphone : quand il y en a davantage, l'organigramme reste accessible sur ordinateur.
   if (items.length > 5) items = items.filter((item) => item.href !== "/organigramme");
   return (
-    <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-line bg-white/92 px-1 pt-1.5 backdrop-blur-md md:hidden">
+    <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-line bg-white/95 px-1 pt-1.5 backdrop-blur-md md:hidden">
       {items.slice(0, 5).map((item) => {
         const active = isActive(pathname, item.href);
         return (
           <Link key={item.href} href={item.href} className={`relative flex min-w-[58px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-semibold transition-colors ${active ? "text-brand" : "text-muted"}`}>
-            <span className={`transition-transform duration-300 ${active ? "-translate-y-0.5 scale-110" : ""}`}>
+            <span>
               <Icon name={item.icon} />
             </span>
             {item.short ?? item.label}

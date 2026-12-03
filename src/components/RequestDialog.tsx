@@ -7,7 +7,15 @@ import { MONTHS, addDays, formatDate, isLastWednesday, parseYmd, utc, ymd, type 
 import { Modal } from "./Modal";
 import { useAction } from "./useAction";
 
-export type TypeLite = { id: string; name: string; color: string; counter: string; needsApproval: boolean; rhOnly: boolean; attachment: boolean };
+export type TypeLite = {
+  id: string;
+  name: string;
+  color: string;
+  counter: string;
+  needsApproval: boolean;
+  rhOnly: boolean;
+  attachment: boolean;
+};
 type Preview = Awaited<ReturnType<typeof previewRequest>>;
 
 type Props = {
@@ -47,7 +55,7 @@ export function RequestDialog(props: Props) {
       {props.floating &&
         mounted &&
         createPortal(
-          <button type="button" onClick={() => setOpen(true)} className="btn-accent fixed right-4 bottom-24 z-30 size-16 !rounded-full !p-0 text-4xl md:hidden" aria-label="Poser une absence">
+          <button type="button" onClick={() => setOpen(true)} className="btn-accent fixed right-4 bottom-24 z-30 !size-14 !rounded-full !p-0 text-3xl shadow-lg md:hidden" aria-label="Poser une absence">
             +
           </button>,
           document.body,
@@ -83,7 +91,13 @@ function RequestForm({ types, holidays, lastWednesdayOff, today, managerName, pe
     let stale = false;
     setLoading(true);
     const timer = window.setTimeout(async () => {
-      const result = await previewRequest({ typeId, start, end: effectiveEnd ?? start, part: half ? part : "JOURNEE", forUserId: forUser?.id });
+      const result = await previewRequest({
+        typeId,
+        start,
+        end: effectiveEnd ?? start,
+        part: half ? part : "JOURNEE",
+        forUserId: forUser?.id,
+      });
       if (!stale) {
         setPreview(result);
         setLoading(false);
@@ -134,7 +148,21 @@ function RequestForm({ types, holidays, lastWednesdayOff, today, managerName, pe
         {usable.map((t) => {
           const active = t.id === typeId;
           return (
-            <button key={t.id} type="button" onClick={() => setTypeId(t.id)} className="flex items-center gap-2 rounded-full border-2 px-3.5 py-2 text-sm font-semibold transition-all duration-200" style={active ? { borderColor: t.color, background: `${t.color}1a`, transform: "scale(1.04)" } : { borderColor: "var(--color-line)" }}>
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTypeId(t.id)}
+              className="flex items-center gap-2 rounded-full border-2 px-3.5 py-2 text-sm font-semibold transition-all duration-200"
+              style={
+                active
+                  ? {
+                      borderColor: t.color,
+                      background: `${t.color}1a`,
+                      transform: "scale(1.04)",
+                    }
+                  : { borderColor: "var(--color-line)" }
+              }
+            >
               <span className="size-2.5 rounded-full" style={{ background: t.color }} />
               {t.name}
             </button>
@@ -218,7 +246,7 @@ function RequestForm({ types, holidays, lastWednesdayOff, today, managerName, pe
             <div className="mt-4 grid grid-cols-2 gap-2">
               {(["MATIN", "APRES_MIDI"] as const).map((p) => (
                 <button key={p} type="button" onClick={() => setPart(p)} className={`rounded-2xl border-2 px-3 py-3 text-sm font-semibold transition-all ${part === p ? "border-ink bg-brand-soft" : "border-line"}`}>
-                  {p === "MATIN" ? "🌅 Matin" : "🌇 Après-midi"}
+                  {p === "MATIN" ? "Matin" : "Après-midi"}
                 </button>
               ))}
             </div>
@@ -226,7 +254,12 @@ function RequestForm({ types, holidays, lastWednesdayOff, today, managerName, pe
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="rounded-3xl p-5 text-center transition-colors duration-300" style={{ background: type ? `${type.color}14` : "var(--color-brand-soft)" }}>
+          <div
+            className="rounded-3xl p-5 text-center transition-colors duration-300"
+            style={{
+              background: type ? `${type.color}14` : "var(--color-brand-soft)",
+            }}
+          >
             {!start ? (
               <p className="py-6 text-sm text-muted">{half ? "Choisis le jour dans le calendrier." : "Choisis le premier jour, puis le dernier."}</p>
             ) : error ? (

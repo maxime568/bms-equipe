@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { CountUp, Gauge } from "@/components/Gauge";
+import { CountUp } from "@/components/Gauge";
 import { HolidayWorkedDialog, RequestDialog } from "@/components/RequestDialog";
 import { RequestRow } from "@/components/RequestRow";
 import { YearCalendar } from "@/components/YearCalendar";
-import { Avatar, fr } from "@/components/ui";
+import { Avatar, Glyph, fr } from "@/components/ui";
 import type { User } from "@prisma/client";
 import { canSeeDetails } from "@/lib/auth";
 import { profileCompletion } from "@/lib/profile";
@@ -26,12 +26,28 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   const [summary, requests, credits, manager, dialog] = await Promise.all([
     summaryFor(user, year, ctx.rules),
     db.leaveRequest.findMany({
-      where: { userId: user.id, startDate: { lte: utc(year + 1, 11, 31) }, endDate: { gte: utc(year, 0, 1) } },
-      include: { type: true, approver: { select: { name: true } }, documents: { select: { id: true } } },
+      where: {
+        userId: user.id,
+        startDate: { lte: utc(year + 1, 11, 31) },
+        endDate: { gte: utc(year, 0, 1) },
+      },
+      include: {
+        type: true,
+        approver: { select: { name: true } },
+        documents: { select: { id: true } },
+      },
       orderBy: { startDate: "asc" },
     }),
-    db.credit.findMany({ where: { userId: user.id, year, kind: { not: "REPORT" } }, orderBy: { createdAt: "desc" } }),
-    user.managerId ? db.user.findUnique({ where: { id: user.managerId }, select: { name: true } }) : null,
+    db.credit.findMany({
+      where: { userId: user.id, year, kind: { not: "REPORT" } },
+      orderBy: { createdAt: "desc" },
+    }),
+    user.managerId
+      ? db.user.findUnique({
+          where: { id: user.managerId },
+          select: { name: true },
+        })
+      : null,
     dialogData(user.id),
   ]);
 
@@ -50,14 +66,48 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   const completion = profileCompletion(user);
 
   // Autour de moi aujourd'hui : mon manager, ses autres équipiers et ma propre équipe.
-  const circle = await db.user.findMany({ where: { active: true, id: { not: user.id }, OR: [{ managerId: user.id }, ...(user.managerId ? [{ managerId: user.managerId }, { id: user.managerId }] : [])] }, select: { id: true } });
-  const outToday = await db.leaveRequest.findMany({ where: { userId: { in: circle.map((c) => c.id) }, status: "APPROUVEE", startDate: { lte: now }, endDate: { gte: now } }, include: { user: { select: { id: true, name: true } }, type: true } });
-  const around = await Promise.all(outToday.map(async (r) => ({ name: r.user.name, label: r.type.counter === "TELETRAVAIL" ? "Télétravail" : (await canSeeDetails(user, r.user.id)) ? r.type.name : "Absent·e" })));
-  const birthdays = (await db.user.findMany({ where: { active: true, showBirthday: true, birthDate: { not: null }, id: { not: user.id } }, select: { name: true, birthDate: true } }))
+  const circle = await db.user.findMany({
+    where: {
+      active: true,
+      id: { not: user.id },
+      OR: [{ managerId: user.id }, ...(user.managerId ? [{ managerId: user.managerId }, { id: user.managerId }] : [])],
+    },
+    select: { id: true },
+  });
+  const outToday = await db.leaveRequest.findMany({
+    where: {
+      userId: { in: circle.map((c) => c.id) },
+      status: "APPROUVEE",
+      startDate: { lte: now },
+      endDate: { gte: now },
+    },
+    include: { user: { select: { id: true, name: true } }, type: true },
+  });
+  const around = await Promise.all(
+    outToday.map(async (r) => ({
+      name: r.user.name,
+      label: r.type.counter === "TELETRAVAIL" ? "Télétravail" : (await canSeeDetails(user, r.user.id)) ? r.type.name : "Absent·e",
+    })),
+  );
+  const birthdays = (
+    await db.user.findMany({
+      where: {
+        active: true,
+        showBirthday: true,
+        birthDate: { not: null },
+        id: { not: user.id },
+      },
+      select: { name: true, birthDate: true },
+    })
+  )
     .map((p) => {
       let date = utc(now.getUTCFullYear(), p.birthDate!.getUTCMonth(), p.birthDate!.getUTCDate());
       if (date < now) date = utc(now.getUTCFullYear() + 1, p.birthDate!.getUTCMonth(), p.birthDate!.getUTCDate());
-      return { name: p.name, date, inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000) };
+      return {
+        name: p.name,
+        date,
+        inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000),
+      };
     })
     .filter((b) => b.inDays <= 7)
     .sort((a, b) => a.inDays - b.inDays)
@@ -67,99 +117,94 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
 
   return (
     <>
-      <section className="hero rise relative overflow-hidden rounded-[32px] px-6 pt-8 pb-28 text-white md:px-10 md:pt-10">
-        <span className="blob -top-10 right-10 size-64 bg-hibiscus" />
-        <span className="blob top-24 right-72 size-56 bg-accent" style={{ animationDelay: "-6s" }} />
-        <span className="blob -bottom-16 left-1/3 size-72 bg-lagoon" style={{ animationDelay: "-11s", opacity: 0.35 }} />
-        <span className="absolute -right-6 -bottom-24 text-[300px] leading-none text-white/[0.06]" aria-hidden="true">
-          ★
-        </span>
-        <div className="relative flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <p className="mb-2 text-sm font-semibold text-white/70 first-letter:uppercase">{readOnly ? `Tu vois l'espace de ${user.name}, tel qu'il s'affiche pour lui ou elle` : formatRange(now, now)}</p>
-            <h1 className="text-[44px] leading-none text-white md:text-[64px]">
-              {readOnly ? (
-                user.name
-              ) : (
-                <>
-                  Bonjour {firstName} <span className="wave">👋</span>
-                </>
-              )}
-            </h1>
-            <p className="mt-3 max-w-xl text-[16px] text-white/85">
-              {next ? (
-                <>
-                  Prochaine absence <b className="text-accent">{daysToNext === 1 ? "demain" : `dans ${daysToNext} jours`}</b> : {formatRange(next.startDate, next.endDate, next.part)}.
-                </>
-              ) : (
-                "Aucune absence prévue pour l'instant."
-              )}
-            </p>
-          </div>
-          {!readOnly && (
-            <div className="flex flex-wrap gap-2">
-              <HolidayWorkedDialog holidays={recentHolidays} className="btn glass" />
-              <RequestDialog types={dialog.types} people={dialog.people} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={user.policy === "DIRECTION" ? null : (manager?.name ?? null)} taken={taken} floating />
-            </div>
-          )}
-        </div>
-      </section>
-
-      <div className="relative z-10 -mt-20 mb-8 grid gap-4 px-3 md:grid-cols-3 md:px-6">
-        <section className="card float-card lift rise flex items-center gap-5 p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
-          <Gauge value={summary.unlimited ? 1 : summary.leave.available} total={summary.unlimited ? 1 : Math.max(leaveTotal, 1)} color="#0fa89b">
-            <span className="display text-[34px] leading-none text-ink">{summary.unlimited ? "∞" : <CountUp value={summary.leave.available} />}</span>
-            <span className="text-[11px] font-semibold text-muted">{summary.unlimited ? "illimité" : "jours dispo"}</span>
-          </Gauge>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[22px]">Congés {year}</h2>
-            {summary.unlimited ? (
-              <p className="mt-1 text-sm text-muted">{fr(summary.leave.taken)} j pris cette année.</p>
+      <header className="rise mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="eyebrow mb-1.5 first-letter:uppercase">{readOnly ? `Tu vois l'espace de ${user.name}, tel qu'il s'affiche pour lui ou elle` : formatRange(now, now)}</p>
+          <h1 className="h1">{readOnly ? user.name : `Bonjour ${firstName}`}</h1>
+          <p className="mt-1.5 text-sm text-muted">
+            {next ? (
+              <>
+                Prochaine absence <b className="font-semibold text-ink">{daysToNext === 1 ? "demain" : `dans ${daysToNext} jours`}</b> : {formatRange(next.startDate, next.endDate, next.part)}.
+              </>
             ) : (
-              <dl className="mt-2 space-y-0.5 text-[13px] text-muted">
-                <Line label="Droit de l'année" value={summary.leave.entitlement} />
-                {summary.leave.carried > 0 && <Line label="Report" value={summary.leave.carried} sign />}
-                {summary.leave.credits !== 0 && <Line label="Fériés travaillés" value={summary.leave.credits} sign />}
-                <Line label="Pris ou posés" value={-summary.leave.taken} sign />
-                {summary.leave.pending > 0 && <Line label="En attente" value={-summary.leave.pending} sign />}
-              </dl>
+              "Aucune absence prévue pour l'instant."
             )}
+          </p>
+        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap gap-2">
+            <HolidayWorkedDialog holidays={recentHolidays} className="btn-secondary" />
+            <RequestDialog types={dialog.types} people={dialog.people} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={user.policy === "DIRECTION" ? null : (manager?.name ?? null)} taken={taken} floating />
           </div>
+        )}
+      </header>
+
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
+        <section className="card rise p-5" style={{ "--i": 1 } as React.CSSProperties}>
+          <div className="flex items-center justify-between">
+            <h2 className="eyebrow">Congés {year}</h2>
+            <span className="size-2 rounded-full bg-lagoon" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="display text-[40px] leading-none text-ink">{summary.unlimited ? "Illimité" : <CountUp value={summary.leave.available} />}</span>
+            {!summary.unlimited && <span className="text-[13px] text-muted">jours disponibles</span>}
+          </div>
+          <Meter value={summary.unlimited ? 1 : summary.leave.available} total={summary.unlimited ? 1 : Math.max(leaveTotal, 1)} color="#0fa89b" />
+          {summary.unlimited ? (
+            <p className="text-[13px] text-muted">{fr(summary.leave.taken)} j pris cette année.</p>
+          ) : (
+            <dl className="space-y-1 text-[13px] text-muted">
+              <Line label="Droit de l'année" value={summary.leave.entitlement} />
+              {summary.leave.carried > 0 && <Line label="Report" value={summary.leave.carried} sign />}
+              {summary.leave.credits !== 0 && <Line label="Fériés travaillés" value={summary.leave.credits} sign />}
+              <Line label="Pris ou posés" value={-summary.leave.taken} sign />
+              {summary.leave.pending > 0 && <Line label="En attente" value={-summary.leave.pending} sign />}
+            </dl>
+          )}
         </section>
 
-        <section className="card float-card lift rise flex items-center gap-5 p-5 md:p-6" style={{ "--i": 2 } as React.CSSProperties}>
-          <Gauge value={summary.unlimited ? 1 : summary.remote.left} total={summary.unlimited ? 1 : Math.max(summary.remote.quota, 1)} color="#7c5cd6">
-            <span className="display text-[34px] leading-none text-ink">{summary.unlimited ? "∞" : <CountUp value={summary.remote.left} />}</span>
-            <span className="text-[11px] font-semibold text-muted">{summary.unlimited ? "illimité" : "jours restants"}</span>
-          </Gauge>
-          <div>
-            <h2 className="text-[22px]">Télétravail {year}</h2>
-            <p className="mt-2 text-[13px] text-muted">{summary.unlimited ? `${fr(summary.remote.taken)} j pris cette année.` : `${fr(summary.remote.taken + summary.remote.pending)} j posés sur ${fr(summary.remote.quota)}.`}</p>
+        <section className="card rise p-5" style={{ "--i": 2 } as React.CSSProperties}>
+          <div className="flex items-center justify-between">
+            <h2 className="eyebrow">Télétravail {year}</h2>
+            <span className="size-2 rounded-full bg-[#7c5cd6]" />
           </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="display text-[40px] leading-none text-ink">{summary.unlimited ? "Illimité" : <CountUp value={summary.remote.left} />}</span>
+            {!summary.unlimited && <span className="text-[13px] text-muted">jours restants</span>}
+          </div>
+          <Meter value={summary.unlimited ? 1 : summary.remote.left} total={summary.unlimited ? 1 : Math.max(summary.remote.quota, 1)} color="#7c5cd6" />
+          <p className="text-[13px] text-muted">{summary.unlimited ? `${fr(summary.remote.taken)} j pris cette année.` : `${fr(summary.remote.taken + summary.remote.pending)} j posés sur ${fr(summary.remote.quota)}.`}</p>
         </section>
 
-        <section className="card float-card lift rise relative overflow-hidden p-5 md:p-6" style={{ "--i": 3 } as React.CSSProperties}>
-          <span className="absolute -top-8 -right-3 text-[120px] leading-none text-accent/15" aria-hidden="true">
-            ★
-          </span>
-          <h2 className="text-[22px]">{next ? "Bientôt en congé" : "Envie d'une pause ?"}</h2>
+        <section className="card rise p-5" style={{ "--i": 3 } as React.CSSProperties}>
+          <div className="flex items-center justify-between">
+            <h2 className="eyebrow">Prochaine absence</h2>
+            <span className="size-2 rounded-full bg-accent" />
+          </div>
           {next ? (
             <>
-              <div className="display mt-1 text-[58px] leading-none text-accent">
-                J-<CountUp value={daysToNext ?? 0} />
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="display text-[40px] leading-none text-ink">
+                  J-
+                  <CountUp value={daysToNext ?? 0} />
+                </span>
+                <span className="text-[13px] text-muted">
+                  {next.type.name}, {fr(Number(next.days))} j
+                </span>
               </div>
-              <p className="mt-1 text-sm text-muted">
-                {next.type.name}, {fr(Number(next.days))} j
-              </p>
+              <p className="mt-4 border-t border-line pt-3 text-[13px] text-muted first-letter:uppercase">{formatRange(next.startDate, next.endDate, next.part)}</p>
             </>
           ) : (
-            <p className="mt-2 text-sm text-muted">{summary.unlimited ? "Pose tes prochains congés en deux clics." : `Il te reste ${fr(summary.leave.available)} j à poser${summary.leave.available > ctx.rules.carryOverMax ? `. Seuls ${fr(ctx.rules.carryOverMax)} passent sur l'année suivante.` : "."}`}</p>
+            <>
+              <div className="display mt-2 text-[40px] leading-none text-[#c9c4d1]">—</div>
+              <p className="mt-4 border-t border-line pt-3 text-[13px] text-muted">{summary.unlimited ? "Rien de posé pour l'instant." : `Il te reste ${fr(summary.leave.available)} j à poser${summary.leave.available > ctx.rules.carryOverMax ? `. Seuls ${fr(ctx.rules.carryOverMax)} passent sur l'année suivante.` : "."}`}</p>
+            </>
           )}
         </section>
       </div>
 
       {(around.length > 0 || !readOnly) && (
-        <div className="rise mb-8 flex flex-wrap gap-3" style={{ "--i": 4 } as React.CSSProperties}>
+        <div className="rise mb-6 flex flex-wrap gap-3" style={{ "--i": 4 } as React.CSSProperties}>
           {around.length > 0 && (
             <div className="card flex items-center gap-3 px-4 py-3">
               <div className="flex -space-x-2">
@@ -177,16 +222,12 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           )}
           {!readOnly && (
             <div className="card flex items-center gap-3 px-4 py-3">
-              <span className="text-2xl" aria-hidden="true">
-                🎂
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-page text-muted">
+                <Glyph name="cake" size={18} />
               </span>
               <div className="text-[13px] leading-tight">
                 <b>Anniversaires de la semaine</b>
-                {birthdays.length > 0 ? (
-                  <span className="block text-muted">{birthdays.map((b) => `${b.name} (${b.inDays === 0 ? "aujourd'hui !" : b.inDays === 1 ? "demain" : formatDate(b.date, false)})`).join(", ")}</span>
-                ) : (
-                  <span className="block text-muted">Aucun dans les 7 jours.</span>
-                )}
+                {birthdays.length > 0 ? <span className="block text-muted">{birthdays.map((b) => `${b.name} (${b.inDays === 0 ? "aujourd'hui !" : b.inDays === 1 ? "demain" : formatDate(b.date, false)})`).join(", ")}</span> : <span className="block text-muted">Aucun dans les 7 jours.</span>}
                 {!user.showBirthday && (
                   <Link href="/profil" className="mt-0.5 block font-semibold text-brand hover:underline">
                     Afficher le mien à mes collègues
@@ -197,7 +238,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           )}
           {completion < 100 && !readOnly && (
             <Link href="/profil" className="card lift flex items-center gap-3 px-4 py-3">
-              <span className="display text-2xl text-brand">{completion} %</span>
+              <span className="display text-xl text-ink">{completion} %</span>
               <div className="text-[13px] leading-tight">
                 <b>Complète ton profil</b>
                 <span className="block text-muted">Téléphone, contact d'urgence, anniversaire</span>
@@ -212,7 +253,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           <section className="card rise p-5 md:p-6" style={{ "--i": 4 } as React.CSSProperties}>
             <h2 className="h2 mb-1">À venir</h2>
             {upcoming.length === 0 ? (
-              <p className="py-4 text-sm text-muted">Rien de prévu. 🌴</p>
+              <p className="py-4 text-sm text-muted">Rien de prévu.</p>
             ) : (
               <ul className="divide-y divide-line">
                 {upcoming.map((r, i) => (
@@ -311,11 +352,21 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   );
 }
 
+/** Barre fine : la part qui reste d'un compteur. */
+function Meter({ value, total, color }: { value: number; total: number; color: string }) {
+  const ratio = total > 0 ? Math.max(0, Math.min(1, value / total)) : 0;
+  return (
+    <div className="my-4 h-1.5 overflow-hidden rounded-full bg-[#eeebf2]" role="presentation">
+      <div className="bar h-full rounded-full" style={{ width: `${ratio * 100}%`, background: color }} />
+    </div>
+  );
+}
+
 function Line({ label, value, sign = false }: { label: string; value: number; sign?: boolean }) {
   return (
     <div className="flex justify-between gap-4">
       <dt>{label}</dt>
-      <dd className="font-semibold text-ink">
+      <dd className="font-medium text-ink">
         {sign && value > 0 ? "+" : ""}
         {fr(value)}
       </dd>

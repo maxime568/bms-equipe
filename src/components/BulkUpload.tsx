@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "./ui";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { uploadDocument } from "@/app/actions";
@@ -8,7 +9,13 @@ import { toast } from "./Toaster";
 
 type Person = { id: string; name: string };
 type Kind = "CONTRAT" | "AVENANT" | "AUTRE";
-type Row = { file: File; userId: string; kind: Kind; state: "todo" | "sending" | "done" | "error"; error?: string };
+type Row = {
+  file: File;
+  userId: string;
+  kind: Kind;
+  state: "todo" | "sending" | "done" | "error";
+  error?: string;
+};
 
 const plain = (s: string) =>
   s
@@ -42,7 +49,17 @@ export function BulkUpload({ people }: { people: Person[] }) {
   const [checked, setChecked] = useState(false);
   const router = useRouter();
   const patch = (i: number, change: Partial<Row>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...change } : r)));
-  const add = (files: FileList | null) => files && setRows((list) => [...list, ...[...files].map((file) => ({ file, userId: guess(file.name, index), kind: guessKind(file.name), state: "todo" as const }))]);
+  const add = (files: FileList | null) =>
+    files &&
+    setRows((list) => [
+      ...list,
+      ...[...files].map((file) => ({
+        file,
+        userId: guess(file.name, index),
+        kind: guessKind(file.name),
+        state: "todo" as const,
+      })),
+    ]);
 
   const ready = rows.filter((r) => r.state !== "done" && r.userId);
   const unmatched = rows.filter((r) => !r.userId && r.state !== "done").length;
@@ -92,9 +109,7 @@ export function BulkUpload({ people }: { people: Person[] }) {
           add(e.dataTransfer.files);
         }}
       >
-        <span className="text-4xl" aria-hidden="true">
-          📂
-        </span>
+        <Glyph name="folder" size={28} className="text-muted" />
         <b>Glisse les fichiers ici, ou clique pour les choisir</b>
         <span className="text-[13px] text-muted">PDF, JPG, PNG ou DOCX · 8 Mo au plus par fichier</span>
         <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" className="hidden" onChange={(e) => add(e.target.files)} />
@@ -124,7 +139,12 @@ export function BulkUpload({ people }: { people: Person[] }) {
           </label>
           {running && (
             <div className="mb-3 h-2 overflow-hidden rounded-full bg-brand-soft">
-              <div className="h-full rounded-full bg-lagoon transition-all duration-300" style={{ width: `${(done / Math.max(1, done + ready.length)) * 100}%` }} />
+              <div
+                className="h-full rounded-full bg-lagoon transition-all duration-300"
+                style={{
+                  width: `${(done / Math.max(1, done + ready.length)) * 100}%`,
+                }}
+              />
             </div>
           )}
           <ul className="divide-y divide-line">

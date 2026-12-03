@@ -14,16 +14,48 @@ export default async function ValidationsPage() {
   // La RH voit toutes les demandes en attente, en secours ; un manager voit celles de son équipe et celles qu'on lui a confiées.
   const scope = hr ? {} : { OR: [{ approverId: user.id }, { userId: { in: team } }] };
   const [requests, credits, recent, ctx] = await Promise.all([
-    db.leaveRequest.findMany({ where: { status: "EN_ATTENTE", userId: { not: user.id }, ...scope }, include: { type: true, user: true, approver: { select: { id: true, name: true } } }, orderBy: { startDate: "asc" } }),
-    db.credit.findMany({ where: { status: "EN_ATTENTE", userId: { not: user.id }, ...scope }, include: { user: true }, orderBy: { createdAt: "asc" } }),
-    db.leaveRequest.findMany({ where: { decidedById: user.id, status: { in: ["APPROUVEE", "REFUSEE"] } }, include: { type: true, user: { select: { name: true } } }, orderBy: { decidedAt: "desc" }, take: 8 }),
+    db.leaveRequest.findMany({
+      where: { status: "EN_ATTENTE", userId: { not: user.id }, ...scope },
+      include: {
+        type: true,
+        user: true,
+        approver: { select: { id: true, name: true } },
+      },
+      orderBy: { startDate: "asc" },
+    }),
+    db.credit.findMany({
+      where: { status: "EN_ATTENTE", userId: { not: user.id }, ...scope },
+      include: { user: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    db.leaveRequest.findMany({
+      where: { decidedById: user.id, status: { in: ["APPROUVEE", "REFUSEE"] } },
+      include: { type: true, user: { select: { name: true } } },
+      orderBy: { decidedAt: "desc" },
+      take: 8,
+    }),
     loadContext(),
   ]);
 
   // Notes de frais : le manager (ou un manager au-dessus) valide ; un administrateur peut le faire en secours. Pas la RH.
   const expenses = await db.expense.findMany({
-    where: { status: "EN_ATTENTE", userId: { not: user.id }, ...(user.role === "ADMIN" ? {} : { OR: [{ approverId: user.id }, { userId: { in: team } }] }) },
-    select: { id: true, date: true, amount: true, currency: true, category: true, description: true, createdAt: true, approverId: true, user: { select: { name: true, jobTitle: true } }, approver: { select: { name: true } } },
+    where: {
+      status: "EN_ATTENTE",
+      userId: { not: user.id },
+      ...(user.role === "ADMIN" ? {} : { OR: [{ approverId: user.id }, { userId: { in: team } }] }),
+    },
+    select: {
+      id: true,
+      date: true,
+      amount: true,
+      currency: true,
+      category: true,
+      description: true,
+      createdAt: true,
+      approverId: true,
+      user: { select: { name: true, jobTitle: true } },
+      approver: { select: { name: true } },
+    },
     orderBy: { createdAt: "asc" },
   });
 
@@ -31,9 +63,27 @@ export default async function ValidationsPage() {
   const people = [...new Map(requests.map((r) => [r.userId, r.user])).values()];
   const cards = await Promise.all(
     requests.map(async (r) => {
-      const peers = r.user.managerId ? await db.user.findMany({ where: { active: true, managerId: r.user.managerId, id: { not: r.userId } }, select: { id: true, name: true } }) : [];
+      const peers = r.user.managerId
+        ? await db.user.findMany({
+            where: {
+              active: true,
+              managerId: r.user.managerId,
+              id: { not: r.userId },
+            },
+            select: { id: true, name: true },
+          })
+        : [];
       const away = peers.length
-        ? await db.leaveRequest.findMany({ where: { userId: { in: peers.map((p) => p.id) }, status: { in: ["APPROUVEE", "EN_ATTENTE"] }, startDate: { lte: r.endDate }, endDate: { gte: r.startDate }, type: { counter: { not: "TELETRAVAIL" } } }, select: { userId: true, status: true } })
+        ? await db.leaveRequest.findMany({
+            where: {
+              userId: { in: peers.map((p) => p.id) },
+              status: { in: ["APPROUVEE", "EN_ATTENTE"] },
+              startDate: { lte: r.endDate },
+              endDate: { gte: r.startDate },
+              type: { counter: { not: "TELETRAVAIL" } },
+            },
+            select: { userId: true, status: true },
+          })
         : [];
       const names = peers.filter((p) => away.some((a) => a.userId === p.id)).map((p) => p.name);
       const balance = (await summaries(people, r.startDate.getUTCFullYear(), ctx.rules)).get(r.userId)!;
@@ -62,21 +112,17 @@ export default async function ValidationsPage() {
             <TypeChip name={r.type.name} color={r.type.color} />
           </div>
           <div className="mt-4 flex flex-wrap items-baseline gap-x-3">
-            <div className="display text-[26px] leading-tight first-letter:uppercase">{formatRange(r.startDate, r.endDate, r.part)}</div>
+            <div className="text-[17px] leading-snug font-semibold tracking-tight first-letter:uppercase">{formatRange(r.startDate, r.endDate, r.part)}</div>
             <div className="text-sm font-semibold text-muted">
               {fr(Number(r.days))} {Number(r.days) >= 2 ? "jours" : "jour"}
             </div>
           </div>
           {r.comment && <p className="mt-3 rounded-2xl bg-page px-4 py-2.5 text-sm text-ink">« {r.comment} »</p>}
           <div className="mt-3 flex flex-wrap gap-2 text-[13px]">
-            {left !== null && !balance.unlimited && (
-              <span className={`rounded-full px-3 py-1 font-semibold ${left < 0 ? "bg-rose-100 text-rose-800" : "bg-brand-soft text-ink"}`}>
-                {left < 0 ? `Solde insuffisant : ${fr(left)} j après cette demande` : `Solde après cette demande : ${fr(left)} j`}
-              </span>
-            )}
+            {left !== null && !balance.unlimited && <span className={`rounded-full px-3 py-1 font-semibold ${left < 0 ? "bg-rose-100 text-rose-800" : "bg-brand-soft text-ink"}`}>{left < 0 ? `Solde insuffisant : ${fr(left)} j après cette demande` : `Solde après cette demande : ${fr(left)} j`}</span>}
             {names.length > 0 ? (
               <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-900">
-                ⚠ {names.length === 1 ? "1 autre personne de l'équipe absente" : `${names.length} autres personnes de l'équipe absentes`} : {names.join(", ")}
+                {names.length === 1 ? "1 autre personne de l'équipe absente" : `${names.length} autres personnes de l'équipe absentes`} : {names.join(", ")}
               </span>
             ) : (
               <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">Personne d'autre de l'équipe n'est absent</span>
@@ -95,7 +141,7 @@ export default async function ValidationsPage() {
   return (
     <>
       <PageHeader title="À valider" subtitle={total === 0 ? "Tout est à jour." : total === 1 ? "1 demande attend ta réponse." : `${total} demandes attendent une réponse.`} />
-      {total === 0 && <Empty emoji="🎉">Aucune demande en attente. Profites-en.</Empty>}
+      {total === 0 && <Empty icon="check">Aucune demande en attente.</Empty>}
       <div className="grid gap-5 lg:grid-cols-2">{mine.map(renderCard)}</div>
 
       {credits.length > 0 && (
@@ -148,7 +194,7 @@ export default async function ValidationsPage() {
                   <p className="mt-3 rounded-2xl bg-page px-4 py-2.5 text-sm text-ink">« {e.description} »</p>
                   <div className="mt-3 flex flex-wrap gap-2 text-[13px]">
                     <a href={`/api/frais/${e.id}`} target="_blank" rel="noreferrer" className="rounded-full bg-brand-soft px-3 py-1 font-semibold text-brand hover:underline">
-                      🧾 Voir le justificatif
+                      Voir le justificatif
                     </a>
                     {e.approverId !== user.id && e.approver && <span className="rounded-full bg-gray-100 px-3 py-1 text-muted">Chez {e.approver.name}</span>}
                   </div>

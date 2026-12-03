@@ -4,7 +4,19 @@ import { formatRange } from "@/lib/rules";
 import { ActionButton } from "./ActionForm";
 import { StatusBadge, TypeChip, fr } from "./ui";
 
-type Row = { id: string; startDate: Date; endDate: Date; part: DayPart; days: unknown; status: RequestStatus; comment: string; decisionNote: string; type: { name: string; color: string }; approver?: { name: string } | null; documents?: { id: string }[] };
+type Row = {
+  id: string;
+  startDate: Date;
+  endDate: Date;
+  part: DayPart;
+  days: unknown;
+  status: RequestStatus;
+  comment: string;
+  decisionNote: string;
+  type: { name: string; color: string };
+  approver?: { name: string } | null;
+  documents?: { id: string }[];
+};
 
 /** Une absence dans une liste, avec son statut et, si c'est encore possible, le bouton pour l'annuler. */
 export function RequestRow({ request, canCancel, index = 0 }: { request: Row; canCancel: boolean; index?: number }) {
@@ -17,7 +29,7 @@ export function RequestRow({ request, canCancel, index = 0 }: { request: Row; ca
           <TypeChip name={request.type.name} color={request.type.color} />
           <span>{fr(Number(request.days))} j</span>
           {request.status === "EN_ATTENTE" && request.approver && <span>· chez {request.approver.name}</span>}
-          {request.documents?.length ? <span>· 📎 justificatif joint</span> : null}
+          {request.documents?.length ? <span>· justificatif joint</span> : null}
         </div>
         {request.status === "REFUSEE" && request.decisionNote && <div className="mt-1 text-[13px] text-rose-700">« {request.decisionNote} »</div>}
       </div>

@@ -18,7 +18,10 @@ import { loadContext } from "@/lib/settings";
 export default async function EmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireUser(["ADMIN", "RH"]);
   const { id } = await params;
-  const person = await db.user.findUnique({ where: { id }, include: { team: true, manager: { select: { name: true } } } });
+  const person = await db.user.findUnique({
+    where: { id },
+    include: { team: true, manager: { select: { name: true } } },
+  });
   if (!person) notFound();
   // Ouvrir la fiche d'un salarié laisse une trace : qui a regardé quoi.
   if (person.id !== actor.id) await audit(actor.email, "Fiche salarié consultée", person.email);
@@ -27,10 +30,39 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   const ctx = await loadContext();
   const [summary, requests, credits, documents, people, teams, dialog] = await Promise.all([
     summaryFor(person, year, ctx.rules),
-    db.leaveRequest.findMany({ where: { userId: id }, include: { type: true, approver: { select: { name: true } }, documents: { select: { id: true } } }, orderBy: { startDate: "desc" }, take: 40 }),
-    db.credit.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.document.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, select: { id: true, kind: true, title: true, filename: true, size: true, createdAt: true, published: true } }),
-    db.user.findMany({ where: { active: true, id: { not: id } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.leaveRequest.findMany({
+      where: { userId: id },
+      include: {
+        type: true,
+        approver: { select: { name: true } },
+        documents: { select: { id: true } },
+      },
+      orderBy: { startDate: "desc" },
+      take: 40,
+    }),
+    db.credit.findMany({
+      where: { userId: id },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+    db.document.findMany({
+      where: { userId: id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        kind: true,
+        title: true,
+        filename: true,
+        size: true,
+        createdAt: true,
+        published: true,
+      },
+    }),
+    db.user.findMany({
+      where: { active: true, id: { not: id } },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
     db.team.findMany({ orderBy: { name: "asc" } }),
     dialogData(id),
   ]);
@@ -39,9 +71,21 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   const tiles: { label: string; value: string; hint?: string }[] = summary.unlimited
     ? [{ label: "Congés", value: "Illimité" }]
     : [
-        { label: `Congés disponibles ${year}`, value: `${fr(summary.leave.available)} j`, hint: `droit ${fr(summary.leave.entitlement)} · report ${fr(summary.leave.carried)} · pris ${fr(summary.leave.taken)}` },
-        { label: "Télétravail restant", value: `${fr(summary.remote.left)} j`, hint: `sur ${fr(summary.remote.quota)}` },
-        { label: "Maladie en banque", value: `${fr(summary.sick.left)} j`, hint: `acquis ${fr(summary.sick.accrued)} · pris ${fr(summary.sick.taken)} · RH seulement` },
+        {
+          label: `Congés disponibles ${year}`,
+          value: `${fr(summary.leave.available)} j`,
+          hint: `droit ${fr(summary.leave.entitlement)} · report ${fr(summary.leave.carried)} · pris ${fr(summary.leave.taken)}`,
+        },
+        {
+          label: "Télétravail restant",
+          value: `${fr(summary.remote.left)} j`,
+          hint: `sur ${fr(summary.remote.quota)}`,
+        },
+        {
+          label: "Maladie en banque",
+          value: `${fr(summary.sick.left)} j`,
+          hint: `acquis ${fr(summary.sick.accrued)} · pris ${fr(summary.sick.taken)} · RH seulement`,
+        },
       ];
 
   return (
@@ -59,7 +103,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/rh/salaries/${person.id}/espace`} className="btn-secondary">
-            👁 Voir son espace
+            Voir son espace
           </Link>
           <RequestDialog types={dialog.types} people={[]} holidays={ctx.holidayNames} lastWednesdayOff={ctx.rules.lastWednesdayOff} today={ymd(now)} managerName={null} taken={taken} forUser={{ id: person.id, name: person.name }} label="Poser une absence pour lui ou elle" />
         </div>
@@ -160,7 +204,13 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
                 <b>Compte actif</b> (peut se connecter)
               </label>
             </div>
-            <div className="sm:col-span-2">{person.endDate && <p className="mb-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">Sortie le {formatDate(person.endDate)} : les droits à congés et à télétravail de l'année sont déjà au prorata. Jours restants à payer à la sortie : {fr(Math.max(0, summary.leave.available))} j.</p>}</div>
+            <div className="sm:col-span-2">
+              {person.endDate && (
+                <p className="mb-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
+                  Sortie le {formatDate(person.endDate)} : les droits à congés et à télétravail de l'année sont déjà au prorata. Jours restants à payer à la sortie : {fr(Math.max(0, summary.leave.available))} j.
+                </p>
+              )}
+            </div>
           </ActionForm>
         </section>
 

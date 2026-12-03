@@ -7,12 +7,24 @@ import { db } from "@/lib/db";
 import { EXPENSE_STATUS, formatAmount, formatTotal, isFinance } from "@/lib/expenses";
 import { formatDate, today, utc, ymd } from "@/lib/rules";
 
-const FIELDS = { id: true, date: true, amount: true, currency: true, category: true, description: true, status: true, decisionNote: true, decidedAt: true, paidAt: true, createdAt: true } as const;
+const FIELDS = {
+  id: true,
+  date: true,
+  amount: true,
+  currency: true,
+  category: true,
+  description: true,
+  status: true,
+  decisionNote: true,
+  decidedAt: true,
+  paidAt: true,
+  createdAt: true,
+} as const;
 
 function Receipt({ id }: { id: string }) {
   return (
     <a href={`/api/frais/${id}`} target="_blank" rel="noreferrer" className="btn-secondary btn-sm">
-      🧾 Justificatif
+      Justificatif
     </a>
   );
 }
@@ -25,7 +37,12 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const now = today();
   const year = /^\d{4}$/.test(params.annee ?? "") ? Number(params.annee) : now.getUTCFullYear();
   const [manager, toReimburse] = await Promise.all([
-    user.managerId && user.policy !== "DIRECTION" ? db.user.findUnique({ where: { id: user.managerId }, select: { name: true } }) : null,
+    user.managerId && user.policy !== "DIRECTION"
+      ? db.user.findUnique({
+          where: { id: user.managerId },
+          select: { name: true },
+        })
+      : null,
     finance ? db.expense.count({ where: { status: "VALIDEE" } }) : 0,
   ]);
 
@@ -34,7 +51,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Notes de frais" subtitle={view === "mes" ? "Dépose ton ticket ou ta facture : ton manager valide, la Finance rembourse." : "Toutes les notes validées par les managers arrivent ici."}>
         {view !== "mes" && (
           <a href={`/frais/export?annee=${year}`} className="btn-primary">
-            ⬇ Export Excel {year}
+            Export Excel {year}
           </a>
         )}
         <ExpenseDialog today={ymd(now)} approver={manager?.name ?? null} />
@@ -44,8 +61,17 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           current={view}
           tabs={[
             { key: "mes", href: "/frais", label: "Mes notes" },
-            { key: "finance", href: "/frais?vue=finance", label: "À rembourser", count: toReimburse },
-            { key: "toutes", href: "/frais?vue=toutes", label: "Toutes les notes" },
+            {
+              key: "finance",
+              href: "/frais?vue=finance",
+              label: "À rembourser",
+              count: toReimburse,
+            },
+            {
+              key: "toutes",
+              href: "/frais?vue=toutes",
+              label: "Toutes les notes",
+            },
           ]}
         />
       )}
@@ -55,9 +81,25 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   /* ------------------------------------------------ Finance : à rembourser, regroupé par salarié */
   if (view === "finance") {
     const [validated, waiting, paid] = await Promise.all([
-      db.expense.findMany({ where: { status: "VALIDEE" }, orderBy: [{ date: "asc" }], select: { ...FIELDS, user: { select: { id: true, name: true, jobTitle: true } }, decidedBy: { select: { name: true } } } }),
-      db.expense.findMany({ where: { status: "EN_ATTENTE" }, select: { amount: true, currency: true } }),
-      db.expense.findMany({ where: { status: "REMBOURSEE" }, orderBy: { paidAt: "desc" }, take: 10, select: { ...FIELDS, user: { select: { name: true } } } }),
+      db.expense.findMany({
+        where: { status: "VALIDEE" },
+        orderBy: [{ date: "asc" }],
+        select: {
+          ...FIELDS,
+          user: { select: { id: true, name: true, jobTitle: true } },
+          decidedBy: { select: { name: true } },
+        },
+      }),
+      db.expense.findMany({
+        where: { status: "EN_ATTENTE" },
+        select: { amount: true, currency: true },
+      }),
+      db.expense.findMany({
+        where: { status: "REMBOURSEE" },
+        orderBy: { paidAt: "desc" },
+        take: 10,
+        select: { ...FIELDS, user: { select: { name: true } } },
+      }),
     ]);
     const people = [...new Map(validated.map((e) => [e.user.id, e.user])).values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
     return (
@@ -66,8 +108,10 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
           <div className="card rise p-5">
             <div className="text-sm text-muted">À rembourser</div>
-            <div className="display mt-1 text-[26px] leading-tight text-brand">{formatTotal(validated)}</div>
-            <div className="mt-1 text-[13px] text-muted">{validated.length === 1 ? "1 note" : `${validated.length} notes`} · {people.length === 1 ? "1 personne" : `${people.length} personnes`}</div>
+            <div className="display mt-1 text-[26px] leading-tight text-ink">{formatTotal(validated)}</div>
+            <div className="mt-1 text-[13px] text-muted">
+              {validated.length === 1 ? "1 note" : `${validated.length} notes`} · {people.length === 1 ? "1 personne" : `${people.length} personnes`}
+            </div>
           </div>
           <div className="card rise p-5" style={{ "--i": 1 } as React.CSSProperties}>
             <div className="text-sm text-muted">Encore chez les managers</div>
@@ -78,7 +122,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             {validated.length > 1 ? <PayButton ids={validated.map((e) => e.id)} label="Tout marquer remboursé" confirm={`Marquer les ${validated.length} notes comme remboursées ?`} className="btn-primary" /> : <p className="text-sm text-muted">Marque une note « remboursée » une fois le virement fait : le salarié est prévenu.</p>}
           </div>
         </div>
-        {validated.length === 0 && <Empty emoji="✅">Rien à rembourser pour l'instant.</Empty>}
+        {validated.length === 0 && <Empty icon="check">Rien à rembourser pour l'instant.</Empty>}
         <div className="space-y-5">
           {people.map((p, i) => {
             const rows = validated.filter((e) => e.user.id === p.id);
@@ -139,7 +183,18 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
 
   /* ------------------------------------------------ Finance : toutes les notes de l'année */
   if (view === "toutes") {
-    const all = await db.expense.findMany({ where: { date: { gte: utc(year, 0, 1), lte: utc(year, 11, 31) }, status: { not: "ANNULEE" } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 500, select: { ...FIELDS, user: { select: { name: true, team: { select: { name: true } } } } } });
+    const all = await db.expense.findMany({
+      where: {
+        date: { gte: utc(year, 0, 1), lte: utc(year, 11, 31) },
+        status: { not: "ANNULEE" },
+      },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      take: 500,
+      select: {
+        ...FIELDS,
+        user: { select: { name: true, team: { select: { name: true } } } },
+      },
+    });
     return (
       <>
         {header}
@@ -155,7 +210,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           )}
         </div>
         {all.length === 0 ? (
-          <Empty emoji="🧾">Aucune note de frais sur {year}.</Empty>
+          <Empty icon="receipt">Aucune note de frais sur {year}.</Empty>
         ) : (
           <div className="card rise overflow-x-auto">
             <table className="w-full min-w-[760px]">
@@ -196,13 +251,30 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   }
 
   /* ------------------------------------------------ Mes notes */
-  const mine = await db.expense.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: "desc" }], take: 100, select: FIELDS });
+  const mine = await db.expense.findMany({
+    where: { userId: user.id },
+    orderBy: [{ createdAt: "desc" }],
+    take: 100,
+    select: FIELDS,
+  });
   const of = (status: string) => mine.filter((e) => e.status === status);
   const paidThisYear = of("REMBOURSEE").filter((e) => e.date.getUTCFullYear() === now.getUTCFullYear());
   const tiles = [
-    { label: manager ? `En attente chez ${manager.name}` : "En attente de validation", rows: of("EN_ATTENTE"), tone: "text-amber-700" },
-    { label: "Validé, en attente de remboursement", rows: of("VALIDEE"), tone: "text-brand" },
-    { label: `Remboursé en ${now.getUTCFullYear()}`, rows: paidThisYear, tone: "text-emerald-700" },
+    {
+      label: manager ? `En attente chez ${manager.name}` : "En attente de validation",
+      rows: of("EN_ATTENTE"),
+      tone: "text-amber-700",
+    },
+    {
+      label: "Validé, en attente de remboursement",
+      rows: of("VALIDEE"),
+      tone: "text-brand",
+    },
+    {
+      label: `Remboursé en ${now.getUTCFullYear()}`,
+      rows: paidThisYear,
+      tone: "text-emerald-700",
+    },
   ];
   return (
     <>
@@ -211,13 +283,13 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         {tiles.map((t, i) => (
           <div key={t.label} className="card rise p-5" style={{ "--i": i } as React.CSSProperties}>
             <div className="text-sm text-muted">{t.label}</div>
-            <div className={`display mt-1 text-[26px] leading-tight ${t.tone}`}>{formatTotal(t.rows)}</div>
+            <div className="display mt-1 text-[26px] leading-tight text-ink">{formatTotal(t.rows)}</div>
             <div className="mt-1 text-[13px] text-muted">{t.rows.length === 1 ? "1 note" : `${t.rows.length} notes`}</div>
           </div>
         ))}
       </div>
       {mine.length === 0 ? (
-        <Empty emoji="🧾">Aucune note de frais pour l'instant. Prends ton ticket en photo et dépose-le ici.</Empty>
+        <Empty icon="receipt">Aucune note de frais pour l'instant. Prends ton ticket en photo et dépose-le ici.</Empty>
       ) : (
         <section className="card rise p-5 md:p-6" style={{ "--i": 3 } as React.CSSProperties}>
           <h2 className="h2 mb-1">Mes notes de frais</h2>

@@ -14,9 +14,25 @@ export default async function ProfilePage() {
   const user = await requireUser();
   const now = currentDay();
   const [manager, team, documents, ctx, reports] = await Promise.all([
-    user.managerId ? db.user.findUnique({ where: { id: user.managerId }, select: { name: true, jobTitle: true } }) : null,
+    user.managerId
+      ? db.user.findUnique({
+          where: { id: user.managerId },
+          select: { name: true, jobTitle: true },
+        })
+      : null,
     user.teamId ? db.team.findUnique({ where: { id: user.teamId } }) : null,
-    db.document.findMany({ where: { userId: user.id, published: true }, orderBy: { createdAt: "desc" }, select: { id: true, kind: true, title: true, filename: true, size: true, createdAt: true } }),
+    db.document.findMany({
+      where: { userId: user.id, published: true },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        kind: true,
+        title: true,
+        filename: true,
+        size: true,
+        createdAt: true,
+      },
+    }),
     loadContext(),
     db.user.count({ where: { managerId: user.id, active: true } }),
   ]);
@@ -27,10 +43,20 @@ export default async function ProfilePage() {
   const facts = [
     { label: "Poste", value: user.jobTitle || "À compléter par la RH" },
     { label: "Équipe", value: team?.name ?? "—" },
-    { label: "Date d'entrée", value: user.startDate ? `${formatDate(user.startDate)} · ${seniority} chez BMS` : "À compléter par la RH" },
+    {
+      label: "Date d'entrée",
+      value: user.startDate ? `${formatDate(user.startDate)} · ${seniority} chez BMS` : "À compléter par la RH",
+    },
     ...(user.endDate ? [{ label: "Fin de contrat", value: formatDate(user.endDate) }] : []),
     { label: "Mes droits", value: policy },
-    ...(reports ? [{ label: "Mon équipe", value: `${reports} personne${reports > 1 ? "s" : ""} en direct` }] : []),
+    ...(reports
+      ? [
+          {
+            label: "Mon équipe",
+            value: `${reports} personne${reports > 1 ? "s" : ""} en direct`,
+          },
+        ]
+      : []),
   ];
   const contracts = documents.filter((d) => d.kind !== "JUSTIFICATIF");
   const proofs = documents.filter((d) => d.kind === "JUSTIFICATIF");
@@ -128,7 +154,7 @@ export default async function ProfilePage() {
             <label className="flex items-start gap-2 rounded-2xl bg-brand-soft p-3.5 text-sm sm:col-span-2">
               <input type="checkbox" name="showBirthday" defaultChecked={user.showBirthday} className="mt-0.5 size-4 accent-brand" />
               <span>
-                <b>🎂 Afficher ma date d'anniversaire à mes collègues.</b> Seulement le jour et le mois, jamais l'année. Elle apparaît sur leur page d'accueil la semaine qui précède.
+                <b>Afficher ma date d'anniversaire à mes collègues.</b> Seulement le jour et le mois, jamais l'année. Elle apparaît sur leur page d'accueil la semaine qui précède.
               </span>
             </label>
             <div className="border-t border-line pt-4 sm:col-span-2">

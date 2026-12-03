@@ -207,14 +207,10 @@ export default async function OrgChartPage({
                 className="card rise overflow-hidden"
                 style={{ "--i": i + 1 } as React.CSSProperties}
               >
-                <div
-                  className="flex items-center justify-between px-5 py-3 text-white"
-                  style={{ background: colorOf(team) }}
-                >
-                  <h2 className="text-xl">{team ?? "Sans équipe"}</h2>
-                  <span className="text-sm font-semibold opacity-90">
-                    {members.length}
-                  </span>
+                <div className="flex items-center gap-2.5 border-b border-line px-5 py-3">
+                  <span className="size-2.5 rounded-full" style={{ background: colorOf(team) }} />
+                  <h2 className="h2 flex-1">{team ?? "Sans équipe"}</h2>
+                  <span className="badge-gray">{members.length}</span>
                 </div>
                 <ul className="divide-y divide-line">
                   {members.map((m) => {
@@ -229,12 +225,7 @@ export default async function OrgChartPage({
                           <div className="flex items-center gap-2 text-sm font-semibold">
                             <span className="truncate">{m.name}</span>
                             {leads(m) && (
-                              <span
-                                className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                                style={{ background: colorOf(team) }}
-                              >
-                                Responsable
-                              </span>
+<span className="badge-blue shrink-0 !py-0 !text-[11px]">Responsable</span>
                             )}
                           </div>
                           <div className="truncate text-[12px] text-muted">

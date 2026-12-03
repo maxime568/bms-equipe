@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "./ui";
 import { useState } from "react";
 import { createExpense, payExpenses } from "@/app/actions";
 import { CATEGORIES, CURRENCIES } from "@/lib/expenses";
@@ -80,9 +81,7 @@ export function ExpenseDialog({ today, approver }: { today: string; approver: st
             <div>
               <span className="label">Justificatif</span>
               <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-line bg-page px-4 py-4 text-sm transition-colors hover:border-brand">
-                <span className="text-2xl" aria-hidden="true">
-                  🧾
-                </span>
+                <Glyph name="receipt" size={22} className="text-muted" />
                 <span className="min-w-0 flex-1">
                   <b className="block truncate">{fileName || "Photo du ticket ou facture"}</b>
                   <span className="text-[13px] text-muted">PDF, JPG ou PNG · 8 Mo au plus</span>

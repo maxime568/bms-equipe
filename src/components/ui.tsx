@@ -3,18 +3,19 @@ import type { RequestStatus } from "@prisma/client";
 
 export function PageHeader({ eyebrow, title, subtitle, children }: { eyebrow?: React.ReactNode; title: React.ReactNode; subtitle?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="rise mb-7 flex flex-wrap items-end justify-between gap-4">
+    <div className="rise mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-2 text-[13px] font-semibold text-muted">{eyebrow}</div>}
+        {eyebrow && <div className="eyebrow mb-1.5">{eyebrow}</div>}
         <h1 className="h1">{title}</h1>
-        {subtitle && <div className="mt-2 text-[15px] text-muted">{subtitle}</div>}
+        {subtitle && <div className="mt-1.5 text-sm text-muted">{subtitle}</div>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
 
-const TONES = ["#4a2260", "#0fa89b", "#ee4c74", "#ff9838", "#7c5cd6", "#23142f"];
+// Teintes douces : le fond est clair, les initiales portent la couleur. Moins criard qu'un aplat.
+const TONES = ["#4a2260", "#0b7d73", "#b8324f", "#a85a0b", "#5b3fc4", "#2d5fa8"];
 
 /** Pastille aux initiales, de couleur stable pour une même personne. */
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
@@ -26,7 +27,19 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
     .toUpperCase();
   const tone = TONES[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % TONES.length];
   return (
-    <span className="inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white" style={{ width: size, height: size, background: tone, fontSize: size * 0.38 }} aria-hidden="true">
+    <span
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold"
+      style={{
+        width: size,
+        height: size,
+        background: `${tone}1c`,
+        color: tone,
+        boxShadow: `inset 0 0 0 1px ${tone}26`,
+        fontSize: size * 0.38,
+        letterSpacing: "-0.01em",
+      }}
+      aria-hidden="true"
+    >
       {initials}
     </span>
   );
@@ -34,8 +47,8 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
 
 export function TypeChip({ name, color }: { name: string; color: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ background: `${color}1f`, color: "var(--color-ink)" }}>
-      <span className="size-2 rounded-full" style={{ background: color }} />
+    <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-medium" style={{ background: `${color}17`, color: "var(--color-ink)" }}>
+      <span className="size-1.5 rounded-full" style={{ background: color }} />
       {name}
     </span>
   );
@@ -50,23 +63,46 @@ export function StatusBadge({ status }: { status: RequestStatus }) {
 
 export function Tabs({ tabs, current }: { tabs: { href: string; label: string; key: string; count?: number }[]; current: string }) {
   return (
-    <div className="rise mb-6 flex gap-1 overflow-x-auto border-b border-line" style={{ "--i": 1 } as React.CSSProperties}>
+    <div className="rise mb-6 flex gap-5 overflow-x-auto border-b border-line" style={{ "--i": 1 } as React.CSSProperties}>
       {tabs.map((t) => (
-        <Link key={t.key} href={t.href} scroll={false} className={`-mb-px flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${t.key === current ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}>
+        <Link key={t.key} href={t.href} scroll={false} className={`-mb-px flex items-center gap-2 border-b-2 px-0.5 pt-1 pb-2.5 text-[13.5px] font-medium whitespace-nowrap transition-colors ${t.key === current ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`}>
           {t.label}
-          {t.count ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-ink">{t.count}</span> : null}
+          {t.count ? <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand">{t.count}</span> : null}
         </Link>
       ))}
     </div>
   );
 }
 
-export function Empty({ children, emoji = "🌴" }: { children: React.ReactNode; emoji?: string }) {
+const GLYPHS = {
+  cake: "M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 15c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0M12 11V8m0-3.2c.6.8.9 1.3.9 1.8a.9.9 0 0 1-1.8 0c0-.5.3-1 .9-1.8z",
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
+  file: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm7 0v5h5",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  download: "M12 4v11m0 0-4-4m4 4 4-4M5 20h14",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  alert: "M12 9v4m0 3.5v.5M10.3 4.3 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z",
+  clip: "M20 11.5 12.5 19a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 16.7a1.7 1.7 0 0 1-2.4-2.4L14.5 7.6",
+  inbox: "M3 13h5l1.5 3h5L16 13h5M5.5 5h13L21 13v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z",
+  plus: "M12 5v14M5 12h14",
+};
+
+/** Petite icône au trait, à la place des émojis : même graisse partout, même couleur que le texte. */
+export function Glyph({ name, size = 16, className = "" }: { name: keyof typeof GLYPHS; size?: number; className?: string }) {
   return (
-    <div className="card rise p-10 text-center text-sm text-muted">
-      <div className="mb-2 text-3xl" aria-hidden="true">
-        {emoji}
-      </div>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
+      <path d={GLYPHS[name]} />
+    </svg>
+  );
+}
+
+export function Empty({ children, icon = "inbox" }: { children: React.ReactNode; icon?: keyof typeof GLYPHS }) {
+  return (
+    <div className="rise flex flex-col items-center rounded-3xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted">
+      <span className="mb-3 flex size-9 items-center justify-center rounded-xl border border-line bg-white text-muted">
+        <Glyph name={icon} size={18} />
+      </span>
       {children}
     </div>
   );

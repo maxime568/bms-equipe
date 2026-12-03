@@ -23,14 +23,16 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
   const view = VIEWS.find((v) => v === params.vue) ?? "mois";
   const now = currentDay();
   const ctx = await loadContext();
-  const pending = await db.leaveRequest.count({ where: { status: "EN_ATTENTE" } });
+  const pending = await db.leaveRequest.count({
+    where: { status: "EN_ATTENTE" },
+  });
   const year = /^\d{4}$/.test(params.annee ?? "") ? Number(params.annee) : now.getUTCFullYear();
 
   return (
     <>
       <PageHeader title="Vue RH" subtitle="Absences, soldes et salariés de toute l'entreprise.">
         <a href={`/rh/export?annee=${year}`} className="btn-primary">
-          ⬇ Export Excel {year}
+          Export Excel {year}
         </a>
       </PageHeader>
       <Tabs
@@ -40,7 +42,11 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
           { key: "soldes", label: "Soldes", href: "/rh?vue=soldes" },
           { key: "stats", label: "Statistiques", href: "/rh?vue=stats" },
           { key: "salaries", label: "Salariés", href: "/rh?vue=salaries" },
-          { key: "documents", label: "Dépôt de documents", href: "/rh?vue=documents" },
+          {
+            key: "documents",
+            label: "Dépôt de documents",
+            href: "/rh?vue=documents",
+          },
           { key: "messages", label: "Messages", href: "/rh?vue=messages" },
         ]}
       />
@@ -61,18 +67,55 @@ async function MonthView({ mois, pending, holidays, rules }: { mois?: string; pe
   const last = addDays(utc(first.getUTCFullYear(), first.getUTCMonth() + 1, 1), -1);
   const shift = (n: number) => ymd(utc(first.getUTCFullYear(), first.getUTCMonth() + n, 1)).slice(0, 7);
   const [rows, outToday, employees] = await Promise.all([
-    db.leaveRequest.findMany({ where: { status: { in: ["APPROUVEE", "EN_ATTENTE"] }, startDate: { lte: last }, endDate: { gte: first } }, include: { user: { include: { team: true } }, type: true, documents: { select: { id: true } } }, orderBy: [{ startDate: "asc" }] }),
-    db.leaveRequest.count({ where: { status: "APPROUVEE", startDate: { lte: now }, endDate: { gte: now }, type: { counter: { not: "TELETRAVAIL" } } } }),
+    db.leaveRequest.findMany({
+      where: {
+        status: { in: ["APPROUVEE", "EN_ATTENTE"] },
+        startDate: { lte: last },
+        endDate: { gte: first },
+      },
+      include: {
+        user: { include: { team: true } },
+        type: true,
+        documents: { select: { id: true } },
+      },
+      orderBy: [{ startDate: "asc" }],
+    }),
+    db.leaveRequest.count({
+      where: {
+        status: "APPROUVEE",
+        startDate: { lte: now },
+        endDate: { gte: now },
+        type: { counter: { not: "TELETRAVAIL" } },
+      },
+    }),
     db.user.count({ where: { active: true } }),
   ]);
   // Une absence à cheval sur plusieurs mois ne compte ici que pour ses jours dans le mois affiché.
   const inMonth = new Map(rows.map((r) => [r.id, daysWithin(r, first, last, holidays, rules)]));
   const sum = (counter: string) => rows.filter((r) => r.type.counter === counter && r.status === "APPROUVEE").reduce((s, r) => s + inMonth.get(r.id)!, 0);
   const kpis = [
-    { label: "Demandes en attente", value: pending, href: "/validations", tone: pending ? "text-accent" : "text-brand" },
-    { label: "Absents aujourd'hui", value: outToday, hint: `sur ${employees} salariés`, tone: "text-brand" },
-    { label: "Jours de congé ce mois", value: sum("CONGES"), tone: "text-lagoon" },
-    { label: "Jours d'arrêt maladie ce mois", value: sum("MALADIE"), tone: "text-hibiscus" },
+    {
+      label: "Demandes en attente",
+      value: pending,
+      href: "/validations",
+      tone: pending ? "text-accent" : "text-brand",
+    },
+    {
+      label: "Absents aujourd'hui",
+      value: outToday,
+      hint: `sur ${employees} salariés`,
+      tone: "text-brand",
+    },
+    {
+      label: "Jours de congé ce mois",
+      value: sum("CONGES"),
+      tone: "text-lagoon",
+    },
+    {
+      label: "Jours d'arrêt maladie ce mois",
+      value: sum("MALADIE"),
+      tone: "text-hibiscus",
+    },
   ];
   return (
     <>
@@ -81,7 +124,7 @@ async function MonthView({ mois, pending, holidays, rules }: { mois?: string; pe
           const body = (
             <div className="card lift rise h-full p-5" style={{ "--i": i + 1 } as React.CSSProperties}>
               <div className="text-[13px] text-muted">{k.label}</div>
-              <div className={`display mt-1 text-[44px] leading-none ${k.tone}`}>
+              <div className="display mt-2 text-[36px] leading-none text-ink">
                 <CountUp value={k.value} />
               </div>
               {k.hint && <div className="mt-1 text-[13px] text-muted">{k.hint}</div>}
@@ -224,7 +267,15 @@ async function BalancesView({ year, rules }: { year: number; rules: Parameters<t
                       <td className="td text-right">{fr(s.leave.taken)}</td>
                       <td className="td text-right">{s.leave.pending ? fr(s.leave.pending) : ""}</td>
                       <td className={`td text-right text-[15px] font-bold ${s.leave.available < 0 ? "text-rose-700" : "text-ink"}`}>{fr(s.leave.available)}</td>
-                      <td className="td text-right text-[13px]">{r.surplus > 0 ? <span className={r.wraCovered ? "badge-amber" : "badge-gray"}>{fr(r.surplus)} j {r.wraCovered ? "à payer" : "perdus"}</span> : <span className="text-muted">{fr(r.carry)} reportés</span>}</td>
+                      <td className="td text-right text-[13px]">
+                        {r.surplus > 0 ? (
+                          <span className={r.wraCovered ? "badge-amber" : "badge-gray"}>
+                            {fr(r.surplus)} j {r.wraCovered ? "à payer" : "perdus"}
+                          </span>
+                        ) : (
+                          <span className="text-muted">{fr(r.carry)} reportés</span>
+                        )}
+                      </td>
                     </>
                   )}
                   <td className="td text-right">{s.unlimited ? "" : `${fr(s.remote.taken + s.remote.pending)} / ${fr(s.remote.quota)}`}</td>
@@ -242,7 +293,18 @@ async function BalancesView({ year, rules }: { year: number; rules: Parameters<t
 async function EmployeesView() {
   const now = currentDay();
   const [people, teams] = await Promise.all([
-    db.user.findMany({ orderBy: { name: "asc" }, include: { team: true, manager: { select: { name: true } }, _count: { select: { documents: { where: { kind: { in: ["CONTRAT", "AVENANT"] } } } } } } }),
+    db.user.findMany({
+      orderBy: { name: "asc" },
+      include: {
+        team: true,
+        manager: { select: { name: true } },
+        _count: {
+          select: {
+            documents: { where: { kind: { in: ["CONTRAT", "AVENANT"] } } },
+          },
+        },
+      },
+    }),
     db.team.findMany({ orderBy: { name: "asc" } }),
   ]);
   // Comme dans Factorial : le mois en cours et les deux mois précédents.
@@ -257,7 +319,10 @@ async function EmployeesView() {
   // Effectif à la fin de chacun des douze derniers mois.
   const points = Array.from({ length: 12 }, (_, i) => {
     const end = i === 11 ? now : addDays(utc(now.getUTCFullYear(), now.getUTCMonth() - 10 + i, 1), -1);
-    return { label: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][end.getUTCMonth()], value: people.filter((p) => p.startDate && present(p, end)).length };
+    return {
+      label: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][end.getUTCMonth()],
+      value: people.filter((p) => p.startDate && present(p, end)).length,
+    };
   });
   const max = Math.max(...points.map((p) => p.value), 1);
   const min = Math.min(...points.map((p) => p.value));
@@ -266,10 +331,18 @@ async function EmployeesView() {
   const managers = people.filter((p) => p.active);
 
   const rows = people.map((p) => ({
-    id: p.id, name: p.name, jobTitle: cleanTitle(p.jobTitle), team: p.team?.name ?? "", manager: p.manager?.name ?? "", start: p.startDate ? ymd(p.startDate) : "", end: p.endDate ? ymd(p.endDate) : "",
+    id: p.id,
+    name: p.name,
+    jobTitle: cleanTitle(p.jobTitle),
+    team: p.team?.name ?? "",
+    manager: p.manager?.name ?? "",
+    start: p.startDate ? ymd(p.startDate) : "",
+    end: p.endDate ? ymd(p.endDate) : "",
     months: p.startDate ? fullMonths(p.startDate, p.endDate && p.endDate < now ? p.endDate : now) : -1,
     status: (!p.active || (p.endDate && p.endDate < now) ? "parti" : p.startDate && p.startDate > now ? "avenir" : "actif") as "actif" | "avenir" | "parti",
-    role: p.role, policy: p.policy, contract: p._count.documents > 0,
+    role: p.role,
+    policy: p.policy,
+    contract: p._count.documents > 0,
   }));
 
   return (
@@ -278,14 +351,27 @@ async function EmployeesView() {
         <section className="card rise p-5 md:p-6" style={{ "--i": 1 } as React.CSSProperties}>
           <div className="flex flex-wrap gap-x-12 gap-y-3">
             {[
-              { label: arriving.length ? `Effectif, dont ${arriving.length} à venir` : "Effectif", value: current.length + arriving.length, tone: "text-brand" },
+              {
+                label: arriving.length ? `Effectif, dont ${arriving.length} à venir` : "Effectif",
+                value: current.length + arriving.length,
+                tone: "text-brand",
+              },
               { label: "Arrivées (3 mois)", value: hires, tone: "text-lagoon" },
-              { label: "Départs (3 mois)", value: leavers, tone: "text-hibiscus" },
-              { label: "Ancienneté moyenne", value: Math.round(average * 2) / 2, tone: "text-ink", unit: " ans" },
+              {
+                label: "Départs (3 mois)",
+                value: leavers,
+                tone: "text-hibiscus",
+              },
+              {
+                label: "Ancienneté moyenne",
+                value: Math.round(average * 2) / 2,
+                tone: "text-ink",
+                unit: " ans",
+              },
             ].map((k) => (
               <div key={k.label}>
                 <div className="text-[13px] text-muted">{k.label}</div>
-                <div className={`display text-[40px] leading-none ${k.tone}`}>
+                <div className="display text-[36px] leading-none text-ink">
                   <CountUp value={k.value} />
                   {k.unit && <span className="text-xl">{k.unit}</span>}
                 </div>
@@ -396,9 +482,34 @@ async function EmployeesView() {
 
 async function DocumentsView() {
   const [people, counts, pending] = await Promise.all([
-    db.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], select: { id: true, name: true, active: true } }).then((list) => list.map((u) => ({ id: u.id, name: u.active ? u.name : `${u.name} (parti·e)` }))),
-    db.document.groupBy({ by: ["kind"], where: { published: true }, _count: true }),
-    db.document.findMany({ where: { published: false }, orderBy: [{ user: { name: "asc" } }, { createdAt: "asc" }], select: { id: true, kind: true, title: true, filename: true, userId: true, user: { select: { name: true } } } }),
+    db.user
+      .findMany({
+        orderBy: [{ active: "desc" }, { name: "asc" }],
+        select: { id: true, name: true, active: true },
+      })
+      .then((list) =>
+        list.map((u) => ({
+          id: u.id,
+          name: u.active ? u.name : `${u.name} (parti·e)`,
+        })),
+      ),
+    db.document.groupBy({
+      by: ["kind"],
+      where: { published: true },
+      _count: true,
+    }),
+    db.document.findMany({
+      where: { published: false },
+      orderBy: [{ user: { name: "asc" } }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        kind: true,
+        title: true,
+        filename: true,
+        userId: true,
+        user: { select: { name: true } },
+      },
+    }),
   ]);
   const n = (kind: string) => counts.find((c) => c.kind === kind)?._count ?? 0;
   return (
@@ -407,7 +518,16 @@ async function DocumentsView() {
         Visibles par les salariés : {n("CONTRAT")} contrats, {n("AVENANT")} avenants, {n("AUTRE")} autres documents, {n("JUSTIFICATIF")} justificatifs.
       </p>
       <BulkUpload people={people} />
-      <PendingDocuments documents={pending.map((d) => ({ id: d.id, kind: d.kind, label: d.title || d.filename, userId: d.userId, owner: d.user.name }))} people={people} />
+      <PendingDocuments
+        documents={pending.map((d) => ({
+          id: d.id,
+          kind: d.kind,
+          label: d.title || d.filename,
+          userId: d.userId,
+          owner: d.user.name,
+        }))}
+        people={people}
+      />
     </>
   );
 }
@@ -421,8 +541,7 @@ async function MessagesView() {
           <b>L'envoi est activé : les messages partent réellement.</b>
         ) : (
           <>
-            <b>Aucun message ne part.</b> Ils sont seulement enregistrés ici, pour vérifier ce que l'outil enverrait.{" "}
-            {smtpConfigured ? "Un administrateur peut activer l'envoi dans Réglages." : "Il faudra renseigner un serveur d'envoi, puis l'activer dans Réglages."}
+            <b>Aucun message ne part.</b> Ils sont seulement enregistrés ici, pour vérifier ce que l'outil enverrait. {smtpConfigured ? "Un administrateur peut activer l'envoi dans Réglages." : "Il faudra renseigner un serveur d'envoi, puis l'activer dans Réglages."}
           </>
         )}
       </p>
@@ -434,7 +553,14 @@ async function MessagesView() {
               <span className={m.status === "ENVOYE" ? "badge-green" : m.status === "ERREUR" ? "badge-red" : "badge-gray"}>{m.status === "ENVOYE" ? "Envoyé" : m.status === "ERREUR" ? "Erreur" : "Enregistré"}</span>
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{m.subject}</span>
               <span className="text-[13px] text-muted">
-                à {m.to} · {m.createdAt.toLocaleString("fr-FR", { timeZone: "Indian/Mauritius", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                à {m.to} ·{" "}
+                {m.createdAt.toLocaleString("fr-FR", {
+                  timeZone: "Indian/Mauritius",
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
               </span>
             </summary>
             <pre className="mt-3 rounded-2xl bg-page p-4 font-sans text-[13px] whitespace-pre-wrap text-ink">{m.body}</pre>
