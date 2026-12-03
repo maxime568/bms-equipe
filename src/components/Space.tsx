@@ -4,7 +4,7 @@ import { CountUp } from "@/components/Gauge";
 import { HolidayWorkedDialog, RequestDialog } from "@/components/RequestDialog";
 import { RequestRow } from "@/components/RequestRow";
 import { YearCalendar } from "@/components/YearCalendar";
-import { Avatar, BannerArt, Glyph, type Mood, fr } from "@/components/ui";
+import { Avatar, BannerArt, type Mood, fr } from "@/components/ui";
 import type { User } from "@prisma/client";
 import { canSeeDetails } from "@/lib/auth";
 import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
@@ -156,7 +156,6 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
     if (date < now) date = utc(now.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate());
     return { date, inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000) };
   };
-  const news: { today: boolean; icon: "cake" | "check" | "inbox"; title: string; text: string }[] = [];
   const jubilees: { id: string; name: string; date: Date; inDays: number; years: number }[] = [];
   const arrivals: { id: string; name: string; team: string; date: Date; first: boolean; soon: boolean }[] = [];
   for (const c of colleagues) {
@@ -174,13 +173,11 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
   if (user.startDate) {
     const { date, inDays } = inDaysOf(user.startDate);
     const years = date.getUTCFullYear() - user.startDate.getUTCFullYear();
-    if (inDays === 0 && years >= 1) news.unshift({ today: true, icon: "check", title: `Tu fêtes tes ${years} an${years > 1 ? "s" : ""} chez BMS aujourd'hui`, text: "Merci d'être là." });
+    if (inDays <= toSunday && years >= 1) jubilees.push({ id: user.id, name: user.name, date, inDays, years });
   }
+  // Le prochain jour férié a sa carte, au même format que les anniversaires.
   const holiday = Object.entries(ctx.holidayNames).filter(([d]) => d >= ymd(now)).sort()[0];
-  if (holiday) {
-    const n = Math.round((new Date(`${holiday[0]}T00:00:00Z`).getTime() - now.getTime()) / 86_400_000);
-    news.push({ today: n === 0, icon: "check", title: n === 0 ? `Jour férié aujourd'hui : ${holiday[1]}` : `Prochain jour férié ${n === 1 ? "demain" : `dans ${n} jours`}`, text: n === 0 ? "Profites-en bien." : `${holiday[1]}, le ${formatDate(new Date(`${holiday[0]}T00:00:00Z`), false)}.` });
-  }
+  const feast = holiday ? { name: holiday[1], date: new Date(`${holiday[0]}T00:00:00Z`), inDays: Math.round((new Date(`${holiday[0]}T00:00:00Z`).getTime() - now.getTime()) / 86_400_000) } : null;
   // Le saviez-vous ? Un fait insolite d'un collègue, différent chaque jour et pour chacun.
   const facts = readOnly
     ? []
@@ -188,8 +185,6 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
         FUN_FACTS.filter((f) => p[f.key]).map((f) => ({ id: p.id, name: p.name, label: f.about(p.name.split(" ")[0]), value: p[f.key] })),
       );
   const trivia = facts.length ? facts[(Math.floor(now.getTime() / 86_400_000) * 7 + user.id.charCodeAt(user.id.length - 1)) % facts.length] : null;
-  const pool = news.some((n) => n.today) ? news.filter((n) => n.today) : news;
-  const headline = pool.length ? pool[Math.floor(now.getTime() / 86_400_000) % pool.length] : null;
 
   // Bonnes nouvelles des 14 derniers jours, fêtées une seule fois par des confettis.
   const since = addDays(now, -14);
@@ -302,6 +297,18 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
                 </div>
               </div>
             ))}
+            {feast && (
+              <div className="card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center">
+                <div className="absolute inset-x-0 top-0 h-14" style={{ background: "linear-gradient(120deg, #ffe7cc, #fff3d6)" }} />
+                <div className="relative flex size-16 flex-col items-center justify-center rounded-full bg-white leading-none ring-4 ring-white" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>
+                  <span className="text-[10px] font-bold text-hibiscus uppercase">{feast.date.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
+                  <span className="display mt-0.5 text-2xl">{feast.date.getUTCDate()}</span>
+                </div>
+                <div className="mt-2 w-full truncate text-[13.5px] font-bold">{feast.name}</div>
+                <div className={`text-[12.5px] ${feast.inDays === 0 ? "font-semibold text-[#a85a0b]" : "text-muted"}`}>{feast.inDays === 0 ? "Férié aujourd'hui 🌴" : feast.inDays === 1 ? "Férié demain 🌴" : `Jour férié dans ${feast.inDays} jours`}</div>
+                <div className="mt-2 w-full truncate rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted capitalize">{feast.date.toLocaleDateString("fr-FR", { weekday: "long", timeZone: "UTC" })}</div>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -396,18 +403,6 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
               <div className="text-[13px] leading-tight">
                 <b>Aujourd'hui dans ton équipe</b>
                 <span className="block text-muted">{around.map((a) => `${a.name.split(" ")[0]} (${a.label.toLowerCase()})`).join(", ")}</span>
-              </div>
-            </div>
-          )}
-          {!readOnly && headline && (
-            <div className="card flex items-center gap-3 px-4 py-3" style={{ background: "linear-gradient(100deg, #fff4e8, #fff 70%)" }}>
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-ink">
-                <Glyph name={headline.icon} size={18} />
-              </span>
-              <div className="text-[13px] leading-tight">
-                <span className="mb-0.5 block text-[11px] font-semibold tracking-wide text-[#a85a0b] uppercase">À la une</span>
-                <b>{headline.title}</b>
-                <span className="block text-muted">{headline.text}</span>
               </div>
             </div>
           )}
