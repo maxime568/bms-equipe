@@ -1,7 +1,7 @@
 import { photoOf } from "@/lib/photos";
 import Link from "next/link";
 import { Avatar, PageHeader } from "@/components/ui";
-import { requireUser, visibleUserIds } from "@/lib/auth";
+import { isHR, requireUser, visibleUserIds } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { MONTHS, addDays, formatRange, isLastWednesday, today as currentDay, utc, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
@@ -13,6 +13,7 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
   const photo = await photoOf();
   const user = await requireUser();
   const params = await searchParams;
+  const hr = isHR(user);
   const now = currentDay();
   const match = /^(\d{4})-(\d{2})$/.exec(params.mois ?? "");
   const first = match ? utc(Number(match[1]), Number(match[2]) - 1, 1) : utc(now.getUTCFullYear(), now.getUTCMonth(), 1);
@@ -100,13 +101,24 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
             {people.map((p, row) => (
               <tr key={p.id} className="group">
                 <td className="sticky left-0 z-10 border-t border-line bg-white px-4 py-2 group-hover:bg-page">
-                  <div className="flex items-center gap-2.5">
-                    <Avatar name={p.name} size={28} photo={photo(p.id)} />
+                  {/* La RH et les admins ouvrent l'agenda de la personne d'un clic. */}
+                  {hr && p.id !== user.id ? (
+                    <Link href={`/rh/salaries/${p.id}/espace`} className="group/who flex items-center gap-2.5" title={`Voir l'agenda de ${p.name}`}>
+                      <Avatar name={p.name} size={28} photo={photo(p.id)} />
                     <div className="min-w-0">
-                      <div className="truncate text-[13px] font-semibold">{p.name}</div>
+                      <div className={`truncate text-[13px] font-semibold ${hr ? "group-hover/who:text-brand group-hover/who:underline" : ""}`}>{p.name}</div>
                       {!teamFilter && <div className="truncate text-[11px] text-muted">{p.team?.name}</div>}
                     </div>
-                  </div>
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={p.name} size={28} photo={photo(p.id)} />
+                    <div className="min-w-0">
+                      <div className={`truncate text-[13px] font-semibold ${hr ? "group-hover/who:text-brand group-hover/who:underline" : ""}`}>{p.name}</div>
+                      {!teamFilter && <div className="truncate text-[11px] text-muted">{p.team?.name}</div>}
+                    </div>
+                    </div>
+                  )}
                 </td>
                 {days.map((d, col) => {
                   const key = ymd(d);

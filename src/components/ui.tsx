@@ -114,8 +114,12 @@ export function Empty({ children, icon = "inbox" }: { children: React.ReactNode;
 /** Nombre de jours, à la française : 1,5. */
 export const fr = (n: number) => (Math.round(n * 2) / 2 || 0).toLocaleString("fr-FR");
 
-/** Décor du bandeau d'accueil : soleil, halo et vagues du lagon. Purement décoratif. */
-export function BannerArt() {
+export type Mood = "matin" | "jour" | "soir" | "fete" | "depart";
+
+/** Décor du bandeau d'accueil : le soleil suit l'heure (il se lève, il est haut, il se couche), avec une variante anniversaire et une variante veille de congés. Purement décoratif. */
+export function BannerArt({ mood = "jour" }: { mood?: Mood }) {
+  const sun = mood === "matin" ? { cy: 172, r: 46, fill: "#ffb86b" } : mood === "soir" ? { cy: 182, r: 56, fill: "#ff7a4d" } : { cy: 112, r: 42, fill: "#ff9838" };
+  const night = mood === "soir";
   return (
     <svg className="banner-art" viewBox="0 0 560 220" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
       <defs>
@@ -128,17 +132,54 @@ export function BannerArt() {
         </mask>
       </defs>
       <g mask="url(#banner-mask)">
-        <circle cx="400" cy="150" r="150" fill="none" stroke="#fff" strokeOpacity="0.07" />
-        <circle cx="400" cy="150" r="112" fill="none" stroke="#fff" strokeOpacity="0.1" />
-        <circle cx="400" cy="150" r="76" fill="#ff9838" fillOpacity="0.18" />
-        <circle className="banner-sun" cx="400" cy="150" r="52" fill="#ff9838" />
-        <circle cx="508" cy="46" r="5" fill="#ee4c74" />
-        <circle cx="262" cy="64" r="3" fill="#fff" fillOpacity="0.5" />
-        <circle cx="470" cy="92" r="2.5" fill="#fff" fillOpacity="0.6" />
+        <circle cx="400" cy={sun.cy} r={sun.r + 98} fill="none" stroke="#fff" strokeOpacity="0.07" />
+        <circle cx="400" cy={sun.cy} r={sun.r + 60} fill="none" stroke="#fff" strokeOpacity="0.1" />
+        <circle cx="400" cy={sun.cy} r={sun.r + 24} fill={sun.fill} fillOpacity="0.2" />
+        <circle className="banner-sun" cx="400" cy={sun.cy} r={sun.r} fill={sun.fill} />
+        {night ? (
+          <g fill="#fff">
+            <circle className="banner-star" cx="250" cy="84" r="2" />
+            <circle className="banner-star" cx="305" cy="118" r="1.5" style={{ animationDelay: "1.2s" }} />
+            <circle className="banner-star" cx="478" cy="80" r="2.2" style={{ animationDelay: "0.6s" }} />
+            <circle className="banner-star" cx="528" cy="128" r="1.6" style={{ animationDelay: "2s" }} />
+            <circle className="banner-star" cx="352" cy="76" r="1.4" style={{ animationDelay: "1.6s" }} />
+            <path d="M505 78a16 16 0 1 0 14 24 13 13 0 0 1-14-24z" fillOpacity="0.85" />
+          </g>
+        ) : (
+          <>
+            <circle cx="508" cy="84" r="5" fill="#ee4c74" />
+            <circle cx="262" cy="92" r="3" fill="#fff" fillOpacity="0.5" />
+            <circle cx="470" cy="92" r="2.5" fill="#fff" fillOpacity="0.6" />
+          </>
+        )}
+        {mood === "fete" && (
+          <g className="banner-confetti">
+            {[
+              [230, 82, "#ffd166", 20], [268, 118, "#0fa89b", -30], [300, 74, "#ee4c74", 50], [332, 138, "#ffd166", 10], [346, 96, "#7c5cd6", -20],
+              [462, 76, "#0fa89b", 35], [486, 124, "#ffd166", -45], [520, 96, "#ee4c74", 15], [540, 72, "#7c5cd6", 60], [296, 152, "#ee4c74", -10], [506, 150, "#ffd166", 25],
+            ].map(([x, y, color, turn], i) => (
+              <rect key={i} x={x as number} y={y as number} width="12" height="5" rx="1.5" fill={color as string} transform={`rotate(${turn} ${x} ${y})`} style={{ animationDelay: `${(i % 5) * 0.4}s` }} />
+            ))}
+          </g>
+        )}
         <g className="banner-wave">
-          <path d="M120 172c40-16 70 14 110 0s70-14 110 0 70 14 110 0 70-14 130 0v60H120z" fill="#0fa89b" />
-          <path d="M100 192c40-14 70 12 110 0s70-12 110 0 70 12 110 0 70-12 150 0v40H100z" fill="#0b7d73" />
+          <path d="M120 172c40-16 70 14 110 0s70-14 110 0 70 14 110 0 70-14 130 0v60H120z" fill={night ? "#0b7d73" : "#0fa89b"} />
+          <path d="M100 192c40-14 70 12 110 0s70-12 110 0 70 12 110 0 70-12 150 0v40H100z" fill={night ? "#085e57" : "#0b7d73"} />
         </g>
+        {mood === "depart" && (
+          // Veille de congés : un îlot et son palmier.
+          <g>
+            <ellipse cx="292" cy="190" rx="46" ry="12" fill="#ffd9a8" />
+            <path d="M290 188c-2-30 2-52 12-72" fill="none" stroke="#7a4a1e" strokeWidth="5" strokeLinecap="round" />
+            <g fill="#0fa89b" className="banner-palm">
+              <path d="M302 116c-22-14-44-10-56 4 20-6 38-4 56-4z" />
+              <path d="M302 116c22-16 46-12 58 2-20-6-40-4-58-2z" />
+              <path d="M302 116c-12-22-32-30-50-26 20 4 36 12 50 26z" />
+              <path d="M302 116c10-24 30-32 48-28-20 4-36 14-48 28z" />
+              <path d="M302 116c-2-22 6-38 20-46-8 14-14 30-20 46z" />
+            </g>
+          </g>
+        )}
       </g>
     </svg>
   );

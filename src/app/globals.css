@@ -483,3 +483,76 @@ button.day:hover {
   border-color: var(--color-brand);
   background: var(--color-brand-soft);
 }
+
+/* Le bandeau change de lumière selon le moment. */
+.banner[data-mood="matin"] {
+  background: linear-gradient(112deg, #2b1740 0%, #6a2a6e 52%, #d9607a 100%);
+}
+.banner[data-mood="soir"] {
+  background: linear-gradient(112deg, #120a1b 0%, #2a1540 55%, #4f2262 100%);
+}
+.banner[data-mood="fete"] {
+  background: linear-gradient(112deg, #2b1740 0%, #5b2a76 50%, #b8324f 100%);
+}
+.banner-star {
+  animation: twinkle 3s ease-in-out infinite alternate;
+}
+.banner-confetti rect {
+  animation: flutter 2.4s ease-in-out infinite alternate;
+  transform-box: fill-box;
+}
+.banner-palm {
+  transform-origin: 302px 116px;
+  animation: sway 5s ease-in-out infinite alternate;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes flutter {
+  to {
+    translate: 0 8px;
+    opacity: 0.6;
+  }
+}
+@keyframes sway {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+/* Compte à rebours : le petit soleil avance vers le palmier à mesure que les congés approchent. */
+.trip {
+  position: relative;
+  height: 22px;
+  margin-top: 14px;
+}
+.trip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 22px;
+  top: 10px;
+  border-top: 2px dashed #ddd6e6;
+}
+.trip-dot {
+  position: absolute;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 4px #ff983833;
+  transition: left 1.2s var(--ease-spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-star,
+  .banner-confetti rect,
+  .banner-palm {
+    animation: none;
+  }
+}

@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { Celebrate } from "@/components/Celebrate";
 import { CountUp } from "@/components/Gauge";
 import { HolidayWorkedDialog, RequestDialog } from "@/components/RequestDialog";
 import { RequestRow } from "@/components/RequestRow";
 import { YearCalendar } from "@/components/YearCalendar";
-import { Avatar, BannerArt, Glyph, fr } from "@/components/ui";
+import { Avatar, BannerArt, Glyph, type Mood, fr } from "@/components/ui";
 import type { User } from "@prisma/client";
 import { canSeeDetails } from "@/lib/auth";
 import { photoOf } from "@/lib/photos";
@@ -115,13 +116,69 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
     .filter((b) => b.inDays <= 7)
     .sort((a, b) => a.inDays - b.inDays)
     .slice(0, 8);
+  // Le bandeau suit le moment : anniversaire, veille de congés, sinon l'heure qu'il est à Maurice.
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Indian/Mauritius" }).format(new Date()));
+  const myBirthday = !readOnly && user.birthDate?.getUTCMonth() === now.getUTCMonth() && user.birthDate?.getUTCDate() === now.getUTCDate();
+  const mood: Mood = myBirthday ? "fete" : !readOnly && daysToNext === 1 ? "depart" : hour < 11 ? "matin" : hour < 17 ? "jour" : "soir";
+  const hello = myBirthday ? "Joyeux anniversaire" : mood === "soir" ? "Bonsoir" : "Bonjour";
+  // Chemin parcouru entre le jour où l'absence a été posée et son premier jour.
+  const trip = next ? Math.min(0.96, Math.max(0.04, (now.getTime() - next.createdAt.getTime()) / Math.max(next.startDate.getTime() - next.createdAt.getTime(), 86_400_000))) : 0;
+
+  // À la une : une nouvelle par jour, parmi ce qui se passe dans l'équipe. Ce qui tombe aujourd'hui passe devant.
+  const colleagues = await db.user.findMany({
+    where: { active: true, id: { not: user.id }, startDate: { not: null }, OR: [{ endDate: null }, { endDate: { gte: now } }] },
+    select: { name: true, startDate: true, team: { select: { name: true } } },
+  });
+  const inDaysOf = (d: Date) => {
+    let date = utc(now.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    if (date < now) date = utc(now.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate());
+    return { date, inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000) };
+  };
+  const when = (n: number, date: Date) => (n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `le ${formatDate(date, false)}`);
+  const news: { today: boolean; icon: "cake" | "check" | "inbox"; title: string; text: string }[] = [];
+  for (const b of birthdays.filter((b) => b.inDays <= 1)) news.push({ today: b.inDays === 0, icon: "cake", title: `C'est l'anniversaire de ${b.name.split(" ")[0]} ${when(b.inDays, b.date)}`, text: "Un petit message lui fera plaisir." });
+  for (const c of colleagues) {
+    const since = Math.round((now.getTime() - c.startDate!.getTime()) / 86_400_000);
+    if (since >= 0 && since <= 30) news.push({ today: since === 0, icon: "inbox", title: `${c.name} a rejoint BMS`, text: `${c.team?.name ? `Équipe ${c.team.name}. ` : ""}${since === 0 ? "C'est son premier jour : bienvenue !" : `Arrivée le ${formatDate(c.startDate!, false)}.`}`.trim() });
+    else if (since < 0 && since >= -14) news.push({ today: false, icon: "inbox", title: `${c.name} arrive ${when(-since, c.startDate!)}`, text: c.team?.name ? `Dans l'équipe ${c.team.name}.` : "Bientôt parmi nous." });
+    else {
+      const { date, inDays } = inDaysOf(c.startDate!);
+      const years = date.getUTCFullYear() - c.startDate!.getUTCFullYear();
+      if (inDays <= 7 && years >= 1) news.push({ today: inDays === 0, icon: "check", title: `${c.name} fête ses ${years} an${years > 1 ? "s" : ""} chez BMS ${when(inDays, date)}`, text: years >= 5 ? "Un pilier de la maison." : "Bravo pour le chemin parcouru." });
+    }
+  }
+  if (user.startDate) {
+    const { date, inDays } = inDaysOf(user.startDate);
+    const years = date.getUTCFullYear() - user.startDate.getUTCFullYear();
+    if (inDays === 0 && years >= 1) news.unshift({ today: true, icon: "check", title: `Tu fêtes tes ${years} an${years > 1 ? "s" : ""} chez BMS aujourd'hui`, text: "Merci d'être là." });
+  }
+  const holiday = Object.entries(ctx.holidayNames).filter(([d]) => d >= ymd(now)).sort()[0];
+  if (holiday) {
+    const n = Math.round((new Date(`${holiday[0]}T00:00:00Z`).getTime() - now.getTime()) / 86_400_000);
+    news.push({ today: n === 0, icon: "check", title: n === 0 ? `Jour férié aujourd'hui : ${holiday[1]}` : `Prochain jour férié ${n === 1 ? "demain" : `dans ${n} jours`}`, text: n === 0 ? "Profites-en bien." : `${holiday[1]}, le ${formatDate(new Date(`${holiday[0]}T00:00:00Z`), false)}.` });
+  }
+  const pool = news.some((n) => n.today) ? news.filter((n) => n.today) : news;
+  const headline = pool.length ? pool[Math.floor(now.getTime() / 86_400_000) % pool.length] : null;
+
+  // Bonnes nouvelles des 14 derniers jours, fêtées une seule fois par des confettis.
+  const since = addDays(now, -14);
+  const paid = readOnly ? [] : await db.expense.findMany({ where: { userId: user.id, status: "REMBOURSEE", paidAt: { gte: since } }, select: { id: true } });
+  const party = readOnly
+    ? []
+    : [
+        ...(myBirthday ? [{ id: `anniv-${now.getUTCFullYear()}`, text: `Joyeux anniversaire ${firstName} !` }] : []),
+        ...requests.filter((r) => r.status === "APPROUVEE" && r.source === "OUTIL" && r.decidedAt && r.decidedAt >= since && r.decidedById && r.decidedById !== user.id && r.endDate >= now).map((r) => ({ id: r.id, text: `${r.type.name} validé : ${formatRange(r.startDate, r.endDate, r.part)}.` })),
+        ...paid.map((e) => ({ id: e.id, text: "Ta note de frais a été remboursée." })),
+      ];
+
   const leaveTotal = summary.leave.entitlement + summary.leave.carried + summary.leave.credits;
   const isCurrent = year === now.getUTCFullYear();
 
   return (
     <>
-      <header className="banner rise mb-6 px-6 py-7 md:px-9 md:py-9">
-        <BannerArt />
+      {party.length > 0 && <Celebrate items={party} />}
+      <header className="banner rise mb-6 px-6 py-7 md:px-9 md:py-9" data-mood={mood}>
+        <BannerArt mood={mood} />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div className="flex min-w-0 items-center gap-4">
             <div className="rounded-full bg-white ring-2 ring-white/40 max-sm:hidden">
@@ -129,7 +186,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
             </div>
             <div className="min-w-0">
               <p className="mb-1 text-[12.5px] font-medium text-white/65 first-letter:uppercase">{readOnly ? `Tu vois l'espace de ${user.name}, tel qu'il s'affiche pour lui ou elle` : formatRange(now, now)}</p>
-              <h1 className="h1 !text-white">{readOnly ? user.name : `Bonjour ${firstName}`}</h1>
+              <h1 className="h1 !text-white">{readOnly ? user.name : `${hello} ${firstName}`}</h1>
               <p className="mt-1.5 text-sm text-white/75">
                 {next ? (
                   <>
@@ -200,7 +257,16 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
                   {next.type.name}, {fr(Number(next.days))} j
                 </span>
               </div>
-              <p className="mt-4 border-t border-line pt-3 text-[13px] text-muted first-letter:uppercase">{formatRange(next.startDate, next.endDate, next.part)}</p>
+              <div className="trip" aria-hidden="true">
+                <span className="trip-dot" style={{ left: `calc((100% - 30px) * ${trip.toFixed(3)})` }} />
+                <svg className="absolute top-0 right-0" width="20" height="22" viewBox="0 0 20 22" fill="none">
+                  <path d="M10 21V9" stroke="#7a4a1e" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M10 9C6 5 3 5 1 7c3 0 6 0 9 2zm0 0c4-4 7-4 9-2-3 0-6 0-9 2zm0 0C9 5 6 2 3 2c3 1 5 4 7 7zm0 0c1-4 4-7 7-7-3 1-5 4-7 7z" fill="#0fa89b" />
+                </svg>
+              </div>
+              <p className="mt-2 text-[13px] text-muted">
+                <b className="font-semibold text-ink">{daysToNext === 1 ? "C'est demain !" : `Plus que ${daysToNext} jours`}</b> · <span className="first-letter:uppercase">{formatRange(next.startDate, next.endDate, next.part)}</span>
+              </p>
             </>
           ) : (
             <>
@@ -228,6 +294,18 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
               </div>
             </div>
           )}
+          {!readOnly && headline && (
+            <div className="card flex items-center gap-3 px-4 py-3" style={{ background: "linear-gradient(100deg, #fff4e8, #fff 70%)" }}>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-ink">
+                <Glyph name={headline.icon} size={18} />
+              </span>
+              <div className="text-[13px] leading-tight">
+                <span className="mb-0.5 block text-[11px] font-semibold tracking-wide text-[#a85a0b] uppercase">À la une</span>
+                <b>{headline.title}</b>
+                <span className="block text-muted">{headline.text}</span>
+              </div>
+            </div>
+          )}
           {!readOnly && (
             <div className="card flex items-center gap-3 px-4 py-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-page text-muted">
@@ -236,9 +314,9 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
               <div className="text-[13px] leading-tight">
                 <b>Anniversaires de la semaine</b>
                 {birthdays.length > 0 ? <span className="block text-muted">{birthdays.map((b) => `${b.name} (${b.inDays === 0 ? "aujourd'hui !" : b.inDays === 1 ? "demain" : formatDate(b.date, false)})`).join(", ")}</span> : <span className="block text-muted">Aucun dans les 7 jours.</span>}
-                {!user.showBirthday && (
+                {!user.birthDate && (
                   <Link href="/profil" className="mt-0.5 block font-semibold text-brand hover:underline">
-                    Afficher le mien à mes collègues
+                    Renseigner le mien
                   </Link>
                 )}
               </div>

@@ -232,7 +232,7 @@ export async function saveProfile(form: FormData): Promise<Result> {
   if ([phone, emergencyPhone].some((p) => p && !/^[+0-9 ().-]{6,}$/.test(p))) return fail("Numéro de téléphone invalide.");
   await db.user.update({
     where: { id: actor.id },
-    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("showBirthday") === "on", emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
+    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };

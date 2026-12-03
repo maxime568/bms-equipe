@@ -88,8 +88,8 @@ model User {
   phone          String    @default("")
   address        String    @default("")
   birthDate      DateTime? @db.Date
-  /// Le salarié choisit d'afficher (ou non) le jour de son anniversaire à ses collègues, sans l'année.
-  showBirthday   Boolean   @default(false)
+  /// Jour et mois de l'anniversaire visibles des collègues par défaut, jamais l'année. Le salarié peut le masquer dans son profil.
+  showBirthday   Boolean   @default(true)
   emergencyName  String    @default("")
   emergencyPhone String    @default("")
   teamId     String?
