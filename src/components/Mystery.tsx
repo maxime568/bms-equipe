@@ -14,7 +14,8 @@ export function Mystery({ day, clue, options, answer }: { day: string; clue: str
   const [saved, setSaved] = useState<Saved | null>(null);
   useEffect(() => {
     try {
-      setSaved(JSON.parse(localStorage.getItem(KEY) ?? "null"));
+      const stored = JSON.parse(localStorage.getItem(KEY) ?? "null");
+      setSaved(stored && typeof stored === "object" && !Array.isArray(stored) ? stored : null);
     } catch {}
   }, []);
   const pick = saved?.day === day ? saved.pick : null;

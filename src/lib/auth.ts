@@ -6,6 +6,7 @@ import GoogleProvider from "next-auth/providers/google";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "./db";
+import { audit } from "./email";
 
 const allowedDomain = (process.env.ALLOWED_EMAIL_DOMAIN ?? "").toLowerCase();
 const adminEmails = (process.env.ADMIN_EMAILS ?? "")
@@ -67,8 +68,9 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       if (account?.provider !== "google") return true;
+      if ((profile as { email_verified?: boolean } | undefined)?.email_verified === false) return false;
       const email = user.email?.toLowerCase();
       if (!email) return false;
       if (allowedDomain && !email.endsWith(`@${allowedDomain}`)) return false;
@@ -77,7 +79,10 @@ export const authOptions: NextAuthOptions = {
       // Un administrateur déclaré dans ADMIN_EMAILS ne peut pas se retrouver enfermé dehors :
       // à la connexion, son compte est réactivé et retrouve ses droits.
       if (existing && adminEmails.includes(email)) {
-        if (!existing.active || existing.role !== "ADMIN") await db.user.update({ where: { id: existing.id }, data: { active: true, role: "ADMIN" } });
+        if (!existing.active || existing.role !== "ADMIN") {
+          await db.user.update({ where: { id: existing.id }, data: { active: true, role: "ADMIN" } });
+          await audit(email, "Administrateur rétabli à la connexion", "Adresse déclarée dans ADMIN_EMAILS");
+        }
         return true;
       }
       if (existing) return existing.active && (existing.role === "ADMIN" || (await accessOpen()));

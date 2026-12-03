@@ -160,6 +160,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
                     {m.name}
                   </option>
                 ))}
+                {/* Un manager parti reste proposé : sinon, enregistrer la fiche effacerait le manager sans le dire. */}
+                {person.manager && !people.some((m) => m.id === person.managerId) && <option value={person.managerId ?? ""}>{person.manager.name} (compte désactivé)</option>}
               </select>
             </div>
             <div>

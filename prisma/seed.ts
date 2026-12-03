@@ -57,9 +57,15 @@ async function defaults() {
   for (const [position, type] of TYPES.entries()) {
     await db.leaveType.upsert({ where: { code: type.code }, update: {}, create: { ...type, position } });
   }
-  for (const [date, name] of HOLIDAYS) {
-    const day = new Date(`${date}T00:00:00Z`);
-    await db.holiday.upsert({ where: { date: day }, update: {}, create: { date: day, name } });
+  // Les jours fériés ne sont posés que pour une année encore vide : une date supprimée ou déplacée
+  // dans Réglages ne doit pas revenir à chaque redémarrage.
+  for (const year of new Set(HOLIDAYS.map(([date]) => date.slice(0, 4)))) {
+    const existing = await db.holiday.count({ where: { date: { gte: new Date(`${year}-01-01T00:00:00Z`), lte: new Date(`${year}-12-31T00:00:00Z`) } } });
+    if (existing) continue;
+    for (const [date, name] of HOLIDAYS.filter(([d]) => d.startsWith(year))) {
+      const day = new Date(`${date}T00:00:00Z`);
+      await db.holiday.upsert({ where: { date: day }, update: {}, create: { date: day, name } });
+    }
   }
 }
 

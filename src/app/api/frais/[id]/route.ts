@@ -3,6 +3,7 @@ import { decrypt } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/email";
 import { isFinance } from "@/lib/expenses";
+import { headerFilename } from "@/lib/files";
 
 /**
  * Justificatif d'une note de frais. Le voient : son auteur, le manager qui valide (ou un manager au-dessus),
@@ -20,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return new Response(decrypt(expense.data), {
     headers: {
       "Content-Type": expense.mimeType,
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(expense.filename)}`,
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${headerFilename(expense.filename)}`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",

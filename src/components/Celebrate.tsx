@@ -16,6 +16,7 @@ export function Celebrate({ items }: { items: { id: string; text: string }[] }) 
     try {
       seen = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     } catch {}
+    if (!Array.isArray(seen)) seen = [];
     const fresh = items.filter((i) => !seen.includes(i.id));
     if (!fresh.length) return;
     try {

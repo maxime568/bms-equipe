@@ -29,3 +29,12 @@ export function getFile(form: FormData, name: string): File | null {
   const f = form.get(name);
   return f instanceof File && f.size > 0 ? f : null;
 }
+
+/** Nom de fichier pour l'en-tête de téléchargement. Un nom coupé au milieu d'un emoji ne doit pas faire planter l'ouverture. */
+export function headerFilename(name: string) {
+  try {
+    return encodeURIComponent(name);
+  } catch {
+    return encodeURIComponent(name.replace(/[\uD800-\uDFFF]/g, "")) || "document";
+  }
+}

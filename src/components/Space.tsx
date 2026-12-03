@@ -99,6 +99,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
     await db.user.findMany({
       where: {
         active: true,
+        OR: [{ endDate: null }, { endDate: { gte: now } }],
         showBirthday: true,
         birthDate: { not: null },
         id: { not: user.id },
@@ -162,7 +163,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   // Le saviez-vous ? Un fait insolite d'un collègue, différent chaque jour et pour chacun.
   const facts = readOnly
     ? []
-    : (await db.user.findMany({ where: { active: true, id: { not: user.id }, OR: FUN_FACTS.map((f) => ({ [f.key]: { not: "" } })) }, select: { id: true, name: true, ...FUN_SELECT }, orderBy: { id: "asc" } })).flatMap((p) =>
+    : (await db.user.findMany({ where: { active: true, id: { not: user.id }, AND: [{ OR: [{ endDate: null }, { endDate: { gte: now } }] }, { OR: FUN_FACTS.map((f) => ({ [f.key]: { not: "" } })) }] }, select: { id: true, name: true, ...FUN_SELECT }, orderBy: { id: "asc" } })).flatMap((p) =>
         FUN_FACTS.filter((f) => p[f.key]).map((f) => ({ id: p.id, name: p.name, label: f.about(p.name.split(" ")[0]), value: p[f.key] })),
       );
   const trivia = facts.length ? facts[(Math.floor(now.getTime() / 86_400_000) * 7 + user.id.charCodeAt(user.id.length - 1)) % facts.length] : null;
@@ -293,8 +294,8 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           {around.length > 0 && (
             <div className="card flex items-center gap-3 px-4 py-3">
               <div className="flex -space-x-2">
-                {around.slice(0, 5).map((a) => (
-                  <span key={a.name} className="rounded-full ring-2 ring-white" title={`${a.name} · ${a.label}`}>
+                {around.slice(0, 5).map((a, i) => (
+                  <span key={`${a.id}-${i}`} className="rounded-full ring-2 ring-white" title={`${a.name} · ${a.label}`}>
                     <Avatar name={a.name} size={32} photo={photo(a.id)} />
                   </span>
                 ))}

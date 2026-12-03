@@ -126,7 +126,10 @@ export function ExpenseDialog({ today, approver, zone }: { today: string; approv
                       el.files = dt.files;
                     }
                   }}
-                  name="file" type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")} />
+                  name="file" type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required onChange={(e) => {
+                    setDropped(null);
+                    setFileName(e.target.files?.[0]?.name ?? "");
+                  }} />
               </label>
             </div>
             <div className="flex justify-end gap-2 pt-1">

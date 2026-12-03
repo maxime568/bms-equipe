@@ -2,6 +2,7 @@ import { getCurrentUser, isHR } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/email";
+import { headerFilename } from "@/lib/files";
 
 /**
  * Téléchargement d'un document. Le salarié voit les siens ; la RH voit tout.
@@ -20,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return new Response(decrypt(doc.data), {
     headers: {
       "Content-Type": doc.mimeType,
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(doc.filename)}`,
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${headerFilename(doc.filename)}`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",

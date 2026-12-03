@@ -4,7 +4,7 @@ import type { Counter, DayPart, DocKind, Policy, Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { isHR, requireUser, teamOf, type CurrentUser } from "@/lib/auth";
 import { summaryFor } from "@/lib/balances";
-import { encrypt, seal } from "@/lib/crypto";
+import { encrypt, seal, unseal } from "@/lib/crypto";
 import { CATEGORIES, CURRENCIES, formatAmount, isFinance } from "@/lib/expenses";
 import { importFactorial } from "@/lib/factorial";
 import { db } from "@/lib/db";
@@ -60,13 +60,14 @@ async function checkRequest(actor: CurrentUser, input: RequestInput) {
   if (days <= 0) return { error: "Il n'y a aucun jour travaillé dans cette période (week-end, jour férié ou après-midi déjà offerte)." };
   const daysFirstYear = countDays(start, end, part, ctx.holidays, ctx.rules, start.getUTCFullYear());
 
-  const clash = await db.leaveRequest.findFirst({
+  const clashes = await db.leaveRequest.findMany({
     where: { userId: target.id, status: { in: ["APPROUVEE", "EN_ATTENTE"] }, startDate: { lte: end }, endDate: { gte: start } },
     include: { type: true },
   });
   // Deux demi-journées différentes le même jour restent possibles (congé le matin, télétravail l'après-midi).
-  const twoHalves = clash && part !== "JOURNEE" && clash.part !== "JOURNEE" && clash.part !== part;
-  if (clash && !twoHalves) return { error: `Tu as déjà « ${clash.type.name} » ${formatRange(clash.startDate, clash.endDate, clash.part)}.` };
+  // Chaque demande déjà posée sur la période doit être l'autre moitié de la journée, pas seulement la première trouvée.
+  const clash = clashes.find((c) => !(part !== "JOURNEE" && c.part !== "JOURNEE" && c.part !== part));
+  if (clash) return { error: `Tu as déjà « ${clash.type.name} » ${formatRange(clash.startDate, clash.endDate, clash.part)}.` };
 
   const year = start.getUTCFullYear();
   const summary = await summaryFor(target, year, ctx.rules);
@@ -232,9 +233,11 @@ export async function saveProfile(form: FormData): Promise<Result> {
   const phone = text(form, "phone").slice(0, 40);
   const emergencyPhone = text(form, "emergencyPhone").slice(0, 40);
   if ([phone, emergencyPhone].some((p) => p && !/^[+0-9 ().-]{6,}$/.test(p))) return fail("Numéro de téléphone invalide.");
+  // Un champ chiffré devenu illisible (clé changée) s'affiche vide : on ne l'écrase pas par ce vide.
+  const keep = (stored: string, value: string) => (stored.startsWith("enc:") && !unseal(stored) && !value ? stored : seal(value));
   await db.user.update({
     where: { id: actor.id },
-    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 200)])), emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
+    data: { phone: keep(actor.phone, phone), address: keep(actor.address, text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 200)])), emergencyName: keep(actor.emergencyName, text(form, "emergencyName").slice(0, 120)), emergencyPhone: keep(actor.emergencyPhone, emergencyPhone) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };
@@ -262,7 +265,10 @@ export async function createExpense(form: FormData): Promise<Result> {
   if (!date) return fail("Indique le jour de la dépense.");
   if (date > today()) return fail("Le jour de la dépense ne peut pas être dans le futur.");
   if (date < addDays(today(), -366)) return fail("Cette dépense a plus d'un an : vois directement avec la Finance.");
-  const amount = Math.round(Number(text(form, "amount").replace(/\s/g, "").replace(",", ".")) * 100) / 100;
+  const typed = text(form, "amount").replace(/\s/g, "");
+  // « 12,500 » voudrait dire 12 500 à l'anglaise mais serait lu 12,50 : on demande de l'écrire sans séparateur.
+  if (/^\d{1,3}(,\d{3})+$/.test(typed)) return fail("Écris le montant sans séparateur de milliers : 12500 ou 12500,50.");
+  const amount = Math.round(Number(typed.replace(",", ".")) * 100) / 100;
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return fail("Indique le montant payé, par exemple 1250,50.");
   const currency = CURRENCIES.find((c) => c.code === text(form, "currency"))?.code ?? "MUR";
   const category = CATEGORIES.find((c) => c === text(form, "category"));
@@ -357,6 +363,7 @@ export async function addAdjustment(form: FormData): Promise<Result> {
   if (reason.length < 3) return fail("Le motif est obligatoire : le salarié le verra.");
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user) return fail("Salarié introuvable.");
+  if (userId === actor.id && actor.role !== "ADMIN") return fail("Tu ne peux pas ajuster ton propre solde : demande à un administrateur.");
   await db.credit.create({ data: { userId, counter, kind, year, days, reason: reason.slice(0, 300), status: "APPROUVEE", approverId: actor.id, decidedAt: new Date() } });
   if (counter === "CONGES") await notify(user.email, "Ton solde de congés a été ajusté", [`${actor.name} (RH) a ${days > 0 ? "ajouté" : "retiré"} ${formatDays(Math.abs(days))} sur ${year}.`, `Motif : ${reason}`]);
   await audit(actor.email, "Ajustement de solde", `${user.email} · ${counter} · ${year} · ${days} j · ${reason}`);
@@ -397,6 +404,10 @@ export async function saveEmployee(form: FormData): Promise<Result> {
   const current = id ? await db.user.findUnique({ where: { id } }) : null;
   if (id && !current) return fail("Salarié introuvable.");
   if (current?.role === "ADMIN" && actor.role !== "ADMIN") return fail("Seul un administrateur peut modifier la fiche d'un administrateur.");
+  // Changer sa propre adresse couperait sa session et son accès : c'est un autre administrateur qui le fait.
+  if (current && id === actor.id && email !== current.email) return fail("Tu ne peux pas changer ta propre adresse e-mail : demande à un autre administrateur.");
+  // La RH ne choisit pas elle-même son manager ni son régime de congés.
+  if (current && id === actor.id && actor.role !== "ADMIN" && (policy !== current.policy || managerId !== current.managerId)) return fail("Tu ne peux pas changer ton propre manager ni ton régime de congés : demande à un administrateur.");
   if (id) {
     if (id === actor.id && "role" in role && role.role !== "ADMIN") return fail("Tu ne peux pas retirer tes propres droits d'administrateur.");
     await db.user.update({ where: { id }, data: { ...data, ...role, ...finance } });
@@ -471,7 +482,7 @@ export async function saveSettings(form: FormData): Promise<Result> {
 }
 
 export async function saveHoliday(form: FormData): Promise<Result> {
-  await requireUser(["ADMIN", "RH"]);
+  await requireUser(["ADMIN"]);
   const date = parseYmd(text(form, "date"));
   const name = text(form, "name");
   if (!date || name.length < 2) return fail("Indique la date et le nom du jour férié.");
@@ -481,7 +492,7 @@ export async function saveHoliday(form: FormData): Promise<Result> {
 }
 
 export async function deleteHoliday(id: string): Promise<Result> {
-  await requireUser(["ADMIN", "RH"]);
+  await requireUser(["ADMIN"]);
   await db.holiday.deleteMany({ where: { id } });
   refresh();
   return { ok: true, message: "Jour férié supprimé." };
@@ -505,6 +516,7 @@ export async function savePhoto(form: FormData): Promise<Result> {
   const actor = await requireUser();
   const userId = text(form, "userId") || actor.id;
   if (userId !== actor.id && !isHR(actor)) return fail("Tu ne peux changer que ta propre photo.");
+  if (userId !== actor.id && !(await db.user.findUnique({ where: { id: userId }, select: { id: true } }))) return fail("Salarié introuvable.");
   const file = getFile(form, "photo");
   if (!file) return fail("Choisis une photo.");
   if (file.size > MAX_PHOTO_SIZE) return fail("La photo dépasse 3 Mo.");
@@ -518,21 +530,42 @@ export async function savePhoto(form: FormData): Promise<Result> {
 
 export async function removePhoto(userId: string): Promise<Result> {
   const actor = await requireUser();
+  if (typeof userId !== "string") return fail("Photo introuvable.");
   if (userId !== actor.id && !isHR(actor)) return fail("Tu ne peux retirer que ta propre photo.");
   await db.photo.deleteMany({ where: { userId } });
   refresh();
   return { ok: true, message: "Photo retirée." };
 }
 
+const MAX_PAGE_SIZE = 6 * 1024 * 1024;
+
 async function download(url: string, hosts: string[]) {
-  const target = new URL(url);
-  if (target.protocol !== "https:" && !process.env.TEAM_PAGE_URL) throw new Error("adresse refusée");
-  if (!hosts.includes(target.hostname)) throw new Error("adresse refusée");
-  const res = await fetch(target, { headers: { "User-Agent": "Mozilla/5.0 (compatible; BMS-Team)" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
+  // Chaque adresse, y compris après une redirection, doit rester en https et sur un site autorisé.
+  let target = new URL(url);
+  let res: Response | null = null;
+  for (let hop = 0; hop < 4; hop++) {
+    if (target.protocol !== "https:" && !(process.env.TEAM_PAGE_URL && process.env.NODE_ENV !== "production")) throw new Error("adresse refusée");
+    if (!hosts.includes(target.hostname)) throw new Error("adresse refusée");
+    res = await fetch(target, { headers: { "User-Agent": "Mozilla/5.0 (compatible; BMS-Team)" }, signal: AbortSignal.timeout(20_000), redirect: "manual" });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) break;
+    target = new URL(next, target);
+    res = null;
+  }
+  if (!res) throw new Error("trop de redirections");
   if (!res.ok) throw new Error(`réponse ${res.status}`);
-  const data = Buffer.from(await res.arrayBuffer());
-  if (data.length > MAX_PHOTO_SIZE) throw new Error("fichier trop lourd");
-  return data;
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_PAGE_SIZE) throw new Error("fichier trop lourd");
+  // Lecture plafonnée : une réponse énorme est abandonnée en route au lieu de remplir la mémoire.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (res.body) {
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > MAX_PAGE_SIZE) throw new Error("fichier trop lourd");
+      chunks.push(chunk);
+    }
+  }
+  return Buffer.concat(chunks);
 }
 
 /**
@@ -611,6 +644,7 @@ export async function assignPhoto(form: FormData): Promise<Result> {
 
 export async function discardPhoto(photoId: string): Promise<Result> {
   await requireUser(["ADMIN"]);
+  if (typeof photoId !== "string") return fail("Photo introuvable.");
   await db.photo.deleteMany({ where: { id: photoId, userId: null } });
   refresh();
   return { ok: true, message: "Photo écartée." };
@@ -679,6 +713,7 @@ export async function giveTotem(form: FormData): Promise<Result> {
 /** Annuler la dernière remise d'un totem (erreur de saisie). Le totem revient aux précédents détenteurs. */
 export async function undoTotem(value: string): Promise<Result> {
   const actor = await requireUser(["ADMIN"]);
+  if (typeof value !== "string") return fail("Totem introuvable.");
   const last = await db.totem.findFirst({ where: { value }, orderBy: { givenAt: "desc" }, select: { givenAt: true } });
   if (!last) return fail("Ce totem n'a pas encore été remis.");
   await db.totem.deleteMany({ where: { value, givenAt: last.givenAt } });
