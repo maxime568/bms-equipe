@@ -312,28 +312,25 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
             )}
           </div>
           <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-            <Link href="/calendrier" className="card lift flex min-w-[250px] flex-1 flex-col p-4">
-              <span className="text-[13px] font-semibold">Congés et absences</span>
-              <div className="mt-2 flex items-end gap-5">
-                <div>
-                  <span className="display text-3xl">{absent.length}</span>
-                  <span className="block text-[12.5px] text-muted">absent{absent.length > 1 ? "s" : ""}</span>
+            {[
+              { title: "Off aujourd'hui", people: absent, color: "text-ink", empty: "Personne en congé ou absent." },
+              { title: "En télétravail aujourd'hui", people: remote, color: "text-[#7c5cd6]", empty: "Personne en télétravail." },
+            ].map((box) => (
+              <Link key={box.title} href="/calendrier" className="card lift flex min-w-[220px] flex-1 flex-col p-4">
+                <span className="text-[13px] font-semibold">{box.title}</span>
+                <span className={`display mt-1 text-3xl ${box.color}`}>{box.people.length}</span>
+                <div className="mt-2 flex min-h-8 -space-x-2">
+                  {box.people.slice(0, 8).map((p) => (
+                    <span key={p.id} className="rounded-full ring-2 ring-white" title={p.name}>
+                      <Avatar name={p.name} size={32} photo={photo(p.id)} />
+                    </span>
+                  ))}
+                  {box.people.length > 8 && <span className="flex size-8 items-center justify-center rounded-full bg-page text-[11px] font-semibold text-muted ring-2 ring-white">+{box.people.length - 8}</span>}
+                  {box.people.length === 0 && <span className="self-center text-[12.5px] text-muted">{box.empty}</span>}
                 </div>
-                <div>
-                  <span className="display text-3xl text-[#7c5cd6]">{remote.length}</span>
-                  <span className="block text-[12.5px] text-muted">en télétravail</span>
-                </div>
-              </div>
-              <div className="mt-3 flex min-h-8 -space-x-2">
-                {[...absent, ...remote].slice(0, 9).map((p) => (
-                  <span key={p.id} className="rounded-full ring-2 ring-white" title={`${p.name} · ${absent.some((a) => a.id === p.id) ? "absent·e" : "télétravail"}`}>
-                    <Avatar name={p.name} size={32} photo={photo(p.id)} />
-                  </span>
-                ))}
-                {absent.length + remote.length > 9 && <span className="flex size-8 items-center justify-center rounded-full bg-page text-[11px] font-semibold text-muted ring-2 ring-white">+{absent.length + remote.length - 9}</span>}
-                {absent.length + remote.length === 0 && <span className="self-center text-[12.5px] text-muted">Tout le monde est là.</span>}
-              </div>
-            </Link>
+                {box.people.length > 0 && <span className="mt-2 truncate text-[12.5px] text-muted">{box.people.map((p) => p.name.split(" ")[0]).join(", ")}</span>}
+              </Link>
+            ))}
             {birthdays.map((b) => (
               <div key={b.id} className="card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center">
                 <div className="absolute inset-x-0 top-0 h-14" style={{ background: b.inDays === 0 ? "linear-gradient(120deg, #ffd9b0, #ffc2d1)" : "linear-gradient(120deg, #f1ecfb, #e3f5f2)" }} />
