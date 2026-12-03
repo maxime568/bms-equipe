@@ -551,6 +551,8 @@ export async function importSitePhotos(): Promise<Result> {
   const people = await db.user.findMany({ where: { active: true }, select: { id: true, name: true, jobTitle: true, team: { select: { name: true } }, photo: { select: { source: true } } } });
   const candidates: Candidate[] = people.map((p) => ({ id: p.id, name: p.name, jobTitle: p.jobTitle, team: p.team?.name ?? "" }));
   const manual = new Set(people.filter((p) => p.photo?.source === "MANUEL").map((p) => p.id));
+  // Une photo associée à la main garde son étiquette : à la reprise suivante, elle retrouve la même personne.
+  const remembered = new Map((await db.photo.findMany({ where: { userId: { not: null }, label: { not: "" } }, select: { label: true, userId: true } })).map((r) => [r.label, r.userId!]));
   await db.photo.deleteMany({ where: { userId: null } });
 
   const taken = new Set<string>();
@@ -562,7 +564,8 @@ export async function importSitePhotos(): Promise<Result> {
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
       try {
-        const match = matchPortrait(p, candidates);
+        const label = [p.name, p.job, p.team].filter(Boolean).join(" · ");
+        const match = matchPortrait(p, candidates) ?? candidates.find((c) => c.id === remembered.get(label)) ?? null;
         if (match && manual.has(match.id)) {
           kept++;
           continue;
@@ -571,7 +574,6 @@ export async function importSitePhotos(): Promise<Result> {
         const data = await download(new URL(sized, page).toString(), hosts).catch(() => download(new URL(p.url, page).toString(), hosts));
         const mimeType = sniffImage(data);
         if (!mimeType) throw new Error("format inconnu");
-        const label = [p.name, p.job, p.team].filter(Boolean).join(" · ");
         if (match && !taken.has(match.id)) {
           taken.add(match.id);
           await db.photo.upsert({ where: { userId: match.id }, create: { userId: match.id, mimeType, data, source: "SITE", label }, update: { mimeType, data, source: "SITE", label } });

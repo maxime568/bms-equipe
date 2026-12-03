@@ -139,11 +139,22 @@ export default async function SettingsPage() {
                         <option value="" disabled>
                           Qui est-ce ?
                         </option>
-                        {noPhoto.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
+                        <optgroup label="Sans photo">
+                          {noPhoto.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Ont déjà une photo (elle sera remplacée)">
+                          {staff
+                            .filter((p) => photo(p.id))
+                            .map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                        </optgroup>
                       </select>
                     </ActionForm>
                     <ActionButton action={discardPhoto.bind(null, w.id)} label="Écarter cette photo" className="mt-1 text-[12px] text-muted hover:text-ink hover:underline" />

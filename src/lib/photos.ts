@@ -60,6 +60,8 @@ export function matchPortrait(p: SitePortrait, people: Candidate[]): Candidate |
   let found = people.filter((c) => first(c) === name);
   // Diminutif sur le site (« Ben » pour Benjamin) ou l'inverse.
   if (!found.length && name.length >= 3) found = people.filter((c) => first(c).startsWith(name) || (first(c).length >= 3 && name.startsWith(first(c))));
+  // Prénom d'usage placé ailleurs dans le nom complet (deuxième prénom, nom composé).
+  if (!found.length && name.length >= 4) found = people.filter((c) => plain(c.name).split(" ").slice(1).some((w) => w === name || (w.length >= 4 && (w.startsWith(name) || name.startsWith(w)))));
   if (found.length > 1) {
     const words = plain(p.team).split(" ").filter((w) => w.length >= 2);
     const sameTeam = found.filter((c) => plain(c.team).split(" ").some((w) => words.includes(w)));
