@@ -17,6 +17,7 @@ const ICONS = {
   check: "M9 12.5l2.2 2.2L15.5 10M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   calendar: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
   org: "M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 4v4m-7 6v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2M5 18a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-7-6v6",
+  heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10z",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
   doc: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm7 0v5h5M9 13h6M9 17h6",
@@ -64,7 +65,7 @@ export function NavLinks({ items }: { items: NavItem[] }) {
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   // Cinq onglets au plus sur téléphone : quand il y en a davantage, l'organigramme reste accessible sur ordinateur.
-  if (items.length > 5) items = items.filter((item) => item.href !== "/organigramme");
+  if (items.length > 5) items = items.filter((item) => item.href !== "/organigramme" && item.href !== "/vie-equipe");
   return (
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-line bg-white/95 px-1 pt-1.5 backdrop-blur-md md:hidden">
       {items.slice(0, 5).map((item) => {

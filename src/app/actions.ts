@@ -12,6 +12,7 @@ import { audit, notify } from "@/lib/email";
 import { getFile, safeMimeType, validateFile } from "@/lib/files";
 import { addDays, countDays, formatDate, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
 import { MAX_PHOTO_SIZE, TEAM_PAGE_URL, matchPortrait, parseTeamPage, sniffImage, type Candidate } from "@/lib/photos";
+import { KUDO_KINDS } from "@/lib/kudos";
 import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
 
 export type Result = { ok: true; message?: string; celebrate?: boolean } | { ok: false; error: string };
@@ -232,7 +233,7 @@ export async function saveProfile(form: FormData): Promise<Result> {
   if ([phone, emergencyPhone].some((p) => p && !/^[+0-9 ().-]{6,}$/.test(p))) return fail("Numéro de téléphone invalide.");
   await db.user.update({
     where: { id: actor.id },
-    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
+    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", funFood: text(form, "funFood").slice(0, 80), funTalent: text(form, "funTalent").slice(0, 80), funPlace: text(form, "funPlace").slice(0, 80), emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };
@@ -649,4 +650,36 @@ export async function importFromFactorial(form: FormData): Promise<Result> {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "La reprise a échoué. Rien n'a été modifié.");
   }
+}
+
+
+/** Dire bravo ou merci à un collègue. Le message est visible de toute l'équipe ; aucun e-mail ne part. */
+export async function sendKudo(form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  const toId = text(form, "toId");
+  const kind = text(form, "kind");
+  const message = text(form, "message").replace(/\s+/g, " ");
+  if (!KUDO_KINDS.some((k) => k.key === kind)) return fail("Choisis un type de message.");
+  if (toId === actor.id) return fail("On ne se félicite pas soi-même, même si c'est mérité.");
+  if (message.length < 3) return fail("Écris un petit mot.");
+  if (message.length > 240) return fail("240 caractères au plus.");
+  const to = await db.user.findFirst({ where: { id: toId, active: true }, select: { name: true } });
+  if (!to) return fail("Choisis un collègue.");
+  const sentToday = await db.kudo.count({ where: { fromId: actor.id, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+  if (sentToday >= 10) return fail("Dix messages par jour au plus : la suite demain.");
+  await db.kudo.create({ data: { fromId: actor.id, toId, kind, message } });
+  refresh();
+  return { ok: true, message: `C'est envoyé à ${to.name.split(" ")[0]}.`, celebrate: true };
+}
+
+/** Retirer un message du mur : son auteur, ou la RH pour modérer. */
+export async function removeKudo(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const kudo = await db.kudo.findUnique({ where: { id }, select: { fromId: true } });
+  if (!kudo) return fail("Message introuvable.");
+  if (kudo.fromId !== actor.id && !isHR(actor)) return fail("Tu ne peux retirer que tes propres messages.");
+  await db.kudo.delete({ where: { id } });
+  if (kudo.fromId !== actor.id) await audit(actor.email, "Message retiré du mur");
+  refresh();
+  return { ok: true, message: "Message retiré." };
 }

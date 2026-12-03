@@ -89,6 +89,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       icon: "org",
       section: "Équipe",
     },
+    {
+      href: "/vie-equipe",
+      label: "Vie d'équipe",
+      short: "Bravos",
+      icon: "heart",
+      section: "Équipe",
+    },
     ...(hr
       ? [
           {

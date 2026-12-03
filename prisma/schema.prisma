@@ -90,6 +90,10 @@ model User {
   birthDate      DateTime? @db.Date
   /// Jour et mois de l'anniversaire visibles des collègues par défaut, jamais l'année. Le salarié peut le masquer dans son profil.
   showBirthday   Boolean   @default(true)
+  /// Pour faire connaissance : réponses libres, visibles des collègues dans « Vie d'équipe ».
+  funFood        String    @default("")
+  funTalent      String    @default("")
+  funPlace       String    @default("")
   emergencyName  String    @default("")
   emergencyPhone String    @default("")
   teamId     String?
@@ -111,6 +115,8 @@ model User {
   expensesDecided Expense[] @relation("ExpenseDecider")
   expensesPaid    Expense[] @relation("ExpensePayer")
   photo           Photo?
+  kudosSent       Kudo[]    @relation("KudoFrom")
+  kudosReceived   Kudo[]    @relation("KudoTo")
 
   @@index([managerId])
   @@index([teamId])
@@ -294,4 +300,20 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// Un bravo ou un merci adressé à un collègue, visible de toute l'équipe.
+model Kudo {
+  id        String   @id @default(cuid())
+  fromId    String
+  from      User     @relation("KudoFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        User     @relation("KudoTo", fields: [toId], references: [id], onDelete: Cascade)
+  /// MERCI, BRAVO, ENTRAIDE ou IDEE.
+  kind      String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([toId])
 }

@@ -173,6 +173,28 @@ export default async function ProfilePage() {
               </label>
               <input id="emergencyPhone" name="emergencyPhone" type="tel" defaultValue={unseal(user.emergencyPhone)} className="input" />
             </div>
+            <div className="border-t border-line pt-4 sm:col-span-2">
+              <h3 className="text-[15px] font-bold">Pour faire connaissance</h3>
+              <p className="text-[13px] text-muted">Facultatif. Tes collègues le voient dans « Vie d'équipe », quand tu es le portrait de la semaine.</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="funFood">
+                Mon plat préféré
+              </label>
+              <input id="funFood" name="funFood" defaultValue={user.funFood} maxLength={80} className="input" />
+            </div>
+            <div>
+              <label className="label" htmlFor="funTalent">
+                Mon talent caché
+              </label>
+              <input id="funTalent" name="funTalent" defaultValue={user.funTalent} maxLength={80} className="input" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="funPlace">
+                Ma destination de rêve
+              </label>
+              <input id="funPlace" name="funPlace" defaultValue={user.funPlace} maxLength={80} className="input" />
+            </div>
             <div className="sm:col-span-2" />
           </ActionForm>
         </section>

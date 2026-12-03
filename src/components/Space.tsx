@@ -163,10 +163,12 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   // Bonnes nouvelles des 14 derniers jours, fêtées une seule fois par des confettis.
   const since = addDays(now, -14);
   const paid = readOnly ? [] : await db.expense.findMany({ where: { userId: user.id, status: "REMBOURSEE", paidAt: { gte: since } }, select: { id: true } });
+  const cheers = readOnly ? [] : await db.kudo.findMany({ where: { toId: user.id, createdAt: { gte: since } }, select: { id: true, message: true, from: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 3 });
   const party = readOnly
     ? []
     : [
         ...(myBirthday ? [{ id: `anniv-${now.getUTCFullYear()}`, text: `Joyeux anniversaire ${firstName} !` }] : []),
+        ...cheers.map((k) => ({ id: k.id, text: `${k.from.name.split(" ")[0]} te dit bravo : « ${k.message} »` })),
         ...requests.filter((r) => r.status === "APPROUVEE" && r.source === "OUTIL" && r.decidedAt && r.decidedAt >= since && r.decidedById && r.decidedById !== user.id && r.endDate >= now).map((r) => ({ id: r.id, text: `${r.type.name} validé : ${formatRange(r.startDate, r.endDate, r.part)}.` })),
         ...paid.map((e) => ({ id: e.id, text: "Ta note de frais a été remboursée." })),
       ];
@@ -322,9 +324,22 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
               </div>
             </div>
           )}
+          {!readOnly && (
+            <Link href="/vie-equipe" className="card lift flex items-center gap-3 px-4 py-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#fde8ee] text-hibiscus">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10z" />
+                </svg>
+              </span>
+              <div className="text-[13px] leading-tight">
+                <b>{cheers.length ? `${cheers[0].from.name.split(" ")[0]} t'a dit bravo` : "Dire bravo à un collègue"}</b>
+                <span className="block text-muted">{cheers.length ? "Voir le mur de l'équipe" : "Un merci, ça prend dix secondes."}</span>
+              </div>
+            </Link>
+          )}
           {completion < 100 && !readOnly && (
             <Link href="/profil" className="card lift flex items-center gap-3 px-4 py-3">
-              <span className="display text-xl text-ink">{completion} %</span>
+              <span className="display shrink-0 text-xl whitespace-nowrap text-ink">{completion} %</span>
               <div className="text-[13px] leading-tight">
                 <b>Complète ton profil</b>
                 <span className="block text-muted">Téléphone, contact d'urgence, anniversaire</span>
