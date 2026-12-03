@@ -310,12 +310,12 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
             <h2 className="eyebrow">Congés {year}</h2>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="display text-[40px] leading-none text-ink">{summary.unlimited ? "Illimité" : <CountUp value={summary.leave.available} />}</span>
-            {!summary.unlimited && <span className="text-[13px] text-muted">jours disponibles</span>}
+            <span className="display text-[40px] leading-none text-ink"><CountUp value={summary.unlimited ? summary.leave.taken + summary.leave.pending : summary.leave.available} /></span>
+            <span className="text-[13px] text-muted">{summary.unlimited ? "jours pris ou posés" : "jours disponibles"}</span>
           </div>
           <Meter value={summary.unlimited ? 1 : summary.leave.available} total={summary.unlimited ? 1 : Math.max(leaveTotal, 1)} color="#0fa89b" />
           {summary.unlimited ? (
-            <p className="text-[13px] text-muted">{fr(summary.leave.taken)} j pris cette année.</p>
+            <p className="text-[13px] text-muted">Congés illimités : pas de plafond.</p>
           ) : (
             <dl className="space-y-1 text-[13px] text-muted">
               <Line label="Droit de l'année" value={summary.leave.entitlement} />
@@ -332,11 +332,11 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
             <h2 className="eyebrow">Télétravail {year}</h2>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="display text-[40px] leading-none text-ink">{summary.unlimited ? "Illimité" : <CountUp value={summary.remote.left} />}</span>
-            {!summary.unlimited && <span className="text-[13px] text-muted">jours restants</span>}
+            <span className="display text-[40px] leading-none text-ink"><CountUp value={summary.unlimited ? summary.remote.taken + summary.remote.pending : summary.remote.left} /></span>
+            <span className="text-[13px] text-muted">{summary.unlimited ? "jours pris ou posés" : "jours restants"}</span>
           </div>
           <Meter value={summary.unlimited ? 1 : summary.remote.left} total={summary.unlimited ? 1 : Math.max(summary.remote.quota, 1)} color="#7c5cd6" />
-          <p className="text-[13px] text-muted">{summary.unlimited ? `${fr(summary.remote.taken)} j pris cette année.` : `${fr(summary.remote.taken + summary.remote.pending)} j posés sur ${fr(summary.remote.quota)}.`}</p>
+          <p className="text-[13px] text-muted">{summary.unlimited ? "Télétravail illimité : pas de plafond." : `${fr(summary.remote.taken + summary.remote.pending)} j posés sur ${fr(summary.remote.quota)}.`}</p>
         </section>
 
         <section className="card pop rise p-5" style={{ "--i": 3, "--pop": "#ff983855" } as React.CSSProperties}>
