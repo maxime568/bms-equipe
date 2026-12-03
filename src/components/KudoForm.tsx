@@ -8,7 +8,7 @@ import { ActionForm } from "./ActionForm";
 
 /** Écrire un bravo : à qui, pour quoi, et un petit mot. */
 export function KudoForm({ people }: { people: { id: string; name: string }[] }) {
-  const [kind, setKind] = useState("MERCI");
+  const [kind, setKind] = useState("TEAM_PLAYER");
   const [length, setLength] = useState(0);
   return (
     <ActionForm action={sendKudo} submit="Envoyer" reset className="space-y-3" buttonClass="btn-accent w-full">
@@ -28,9 +28,10 @@ export function KudoForm({ people }: { people: { id: string; name: string }[] })
         </select>
       </div>
       <input type="hidden" name="kind" value={kind} />
+      <p className="label !mb-0">Quelle valeur BMS ?</p>
       <div className="flex flex-wrap gap-1.5">
         {KUDO_KINDS.map((k) => (
-          <button key={k.key} type="button" onClick={() => setKind(k.key)} aria-pressed={kind === k.key} className="flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-[13px] font-semibold transition-all" style={kind === k.key ? { borderColor: k.color, background: `${k.color}1f` } : { borderColor: "var(--color-line)" }}>
+          <button key={k.key} type="button" onClick={() => setKind(k.key)} aria-pressed={kind === k.key} className="flex items-center gap-1.5 rounded-full border-2 px-2.5 py-1 text-[12.5px] font-semibold transition-all" title={k.hint} style={kind === k.key ? { borderColor: k.color, background: `${k.color}1f` } : { borderColor: "var(--color-line)" }}>
             <span className="size-2 rounded-full" style={{ background: k.color }} />
             {k.label}
           </button>

@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { removeKudo } from "@/app/actions";
+import { removeKudo, undoTotem } from "@/app/actions";
 import { ActionButton } from "@/components/ActionForm";
 import { KudoForm } from "@/components/KudoForm";
+import { Mystery } from "@/components/Mystery";
+import { TotemForm } from "@/components/TotemForm";
 import { Avatar, BannerArt } from "@/components/ui";
 import { isHR, requireUser } from "@/lib/auth";
-import { KUDO_KINDS } from "@/lib/kudos";
+import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
+import { VALUES, valueOf } from "@/lib/kudos";
 import { db } from "@/lib/db";
 import { photoOf } from "@/lib/photos";
-import { cleanTitle, today as currentDay } from "@/lib/rules";
+import { cleanTitle, today as currentDay, ymd } from "@/lib/rules";
 
 const ago = (date: Date) => {
   const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
@@ -22,18 +25,37 @@ export default async function TeamLifePage() {
     db.user.findMany({
       where: { active: true, OR: [{ endDate: null }, { endDate: { gte: now } }] },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, jobTitle: true, funFood: true, funTalent: true, funPlace: true, team: { select: { name: true } } },
+      select: { id: true, name: true, jobTitle: true, ...FUN_SELECT, team: { select: { name: true } } },
     }),
     db.kudo.findMany({ orderBy: { createdAt: "desc" }, take: 60, include: { from: { select: { id: true, name: true } }, to: { select: { id: true, name: true } } } }),
     db.kudo.count({ where: { createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) } } }),
   ]);
 
+  const hasFacts = (p: (typeof people)[number]) => FUN_FACTS.some((f) => p[f.key]);
   // Portrait de la semaine : une personne différente chaque semaine, parmi celles qui ont répondu dans leur profil.
-  const known = people.filter((p) => p.funFood || p.funTalent || p.funPlace).sort((a, b) => a.id.localeCompare(b.id));
+  const known = people.filter(hasFacts).sort((a, b) => a.id.localeCompare(b.id));
   const star = known.length ? known[Math.floor(now.getTime() / (7 * 86_400_000)) % known.length] : null;
   const mine = people.find((p) => p.id === user.id);
-  const answered = Boolean(mine && (mine.funFood || mine.funTalent || mine.funPlace));
-  const kindOf = (key: string) => KUDO_KINDS.find((k) => k.key === key) ?? KUDO_KINDS[0];
+  const answered = Boolean(mine && hasFacts(mine));
+  // Anciens bravos sans valeur : ils gardent un libellé neutre.
+  const kindOf = (key: string) => valueOf(key) ?? { label: "Bravo", color: "#ff9838" };
+
+  // Totems : pour chaque valeur, les personnes de la dernière remise.
+  const awards = await db.totem.findMany({ orderBy: { givenAt: "desc" }, take: 400, select: { value: true, givenAt: true, note: true, to: { select: { id: true, name: true } } } });
+  const totems = VALUES.map((v) => {
+    const rows = awards.filter((a) => a.value === v.key);
+    const holders = rows.filter((a) => a.givenAt.getTime() === rows[0]?.givenAt.getTime());
+    return { ...v, holders, since: rows[0]?.givenAt ?? null, note: rows[0]?.note ?? "", times: new Set(rows.map((a) => a.givenAt.getTime())).size };
+  });
+  const admin = user.role === "ADMIN";
+
+  // L'inconnu mystère : un fait insolite du jour et quatre noms, dont le bon.
+  const day = Math.floor(now.getTime() / 86_400_000);
+  const clues = people.filter((p) => p.id !== user.id).flatMap((p) => FUN_FACTS.filter((f) => p[f.key]).map((f) => ({ name: p.name, clue: `${f.mine} : ${p[f.key]}` })));
+  const riddle = clues.length ? clues[(day * 13) % clues.length] : null;
+  const others = people.filter((p) => p.id !== user.id && p.name !== riddle?.name);
+  const decoys = others.length >= 3 ? [0, 1, 2].map((i) => others[(day * 7 + i * Math.max(1, Math.floor(others.length / 3))) % others.length].name) : [];
+  const options = riddle && new Set(decoys).size === 3 ? [...decoys, riddle.name].sort((a, b) => ((a.charCodeAt(1) + day) % 7) - ((b.charCodeAt(1) + day) % 7) || a.localeCompare(b)) : null;
 
   return (
     <>
@@ -46,12 +68,70 @@ export default async function TeamLifePage() {
         </div>
       </header>
 
+      <section className="rise mb-6" style={{ "--i": 1 } as React.CSSProperties}>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="h2">Les totems</h2>
+          <p className="text-[13px] text-muted">Dix valeurs, dix totems. Ils sont remis au débrief à celles et ceux qui les incarnent.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {totems.map((t) => (
+            <article key={t.key} className="card pop flex flex-col p-4" style={{ "--pop": `${t.color}2e` } as React.CSSProperties}>
+              <div className="flex items-center gap-2">
+                <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true">
+                  <path d="M5 2h12v6a6 6 0 0 1-12 0z" fill={t.color} />
+                  <path d="M5 4H2a3 3 0 0 0 3 4m12-4h3a3 3 0 0 1-3 4" fill="none" stroke={t.color} strokeWidth="1.6" />
+                  <path d="M11 14v6m-5 4h10l-1.5-4h-7z" fill={t.color} stroke={t.color} strokeWidth="1.6" strokeLinejoin="round" />
+                </svg>
+                <h3 className="text-[14px] leading-tight font-bold">{t.label}</h3>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-snug text-muted">{t.hint}</p>
+              <div className="mt-3 flex-1 border-t border-line pt-3">
+                {t.holders.length ? (
+                  <>
+                    <ul className="space-y-1.5">
+                      {t.holders.map((h) => (
+                        <li key={h.to.id} className="flex items-center gap-2 text-[13px] font-semibold">
+                          <Avatar name={h.to.name} size={24} photo={photo(h.to.id)} />
+                          <span className="truncate">{h.to.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {t.note && <p className="mt-2 text-[12px] leading-snug text-muted">« {t.note} »</p>}
+                    <p className="mt-2 text-[11.5px] text-muted">
+                      Depuis {ago(t.since!)} · remis {t.times} fois
+                    </p>
+                    {admin && <ActionButton action={undoTotem.bind(null, t.key)} label="Annuler cette remise" confirm={`Annuler la dernière remise du totem ${t.label} ?`} className="mt-1 text-[11.5px] font-semibold text-muted hover:text-ink hover:underline" />}
+                  </>
+                ) : (
+                  <p className="text-[12.5px] text-muted">Pas encore remis.</p>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <div className="grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <div className="space-y-6">
           <section className="card rise p-5" style={{ "--i": 1 } as React.CSSProperties}>
             <h2 className="h2 mb-3">Dire bravo</h2>
             <KudoForm people={people.filter((p) => p.id !== user.id).map((p) => ({ id: p.id, name: p.name }))} />
           </section>
+
+          {admin && (
+            <section className="card rise p-5" style={{ "--i": 2 } as React.CSSProperties}>
+              <h2 className="h2 mb-1">Remettre un totem</h2>
+              <p className="mb-3 text-[13px] text-muted">Visible de toi et des autres administrateurs seulement.</p>
+              <TotemForm people={people.map((p) => ({ id: p.id, name: p.name }))} />
+            </section>
+          )}
+
+          {riddle && options && (
+            <section className="card pop rise p-5" style={{ "--i": 2, "--pop": "#7c5cd633" } as React.CSSProperties}>
+              <h2 className="eyebrow mb-3">L'inconnu mystère</h2>
+              <Mystery day={ymd(now)} clue={riddle.clue} options={options} answer={riddle.name} />
+            </section>
+          )}
 
           <section className="card pop rise p-5" style={{ "--i": 2, "--pop": "#ff983855" } as React.CSSProperties}>
             <h2 className="eyebrow mb-3">Portrait de la semaine</h2>
@@ -65,11 +145,7 @@ export default async function TeamLifePage() {
                   </div>
                 </div>
                 <dl className="mt-4 space-y-2.5 text-[13.5px]">
-                  {[
-                    ["Son plat préféré", star.funFood],
-                    ["Son talent caché", star.funTalent],
-                    ["Sa destination de rêve", star.funPlace],
-                  ]
+                  {FUN_FACTS.map((f) => [f.theirs, star[f.key]])
                     .filter(([, value]) => value)
                     .map(([label, value]) => (
                       <div key={label}>
@@ -84,7 +160,7 @@ export default async function TeamLifePage() {
             )}
             {!answered && (
               <Link href="/profil" className="mt-4 block text-[13px] font-semibold text-brand hover:underline">
-                Répondre aux trois questions dans mon profil
+                Raconter quelques faits insolites dans mon profil
               </Link>
             )}
           </section>

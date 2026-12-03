@@ -5,6 +5,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { DocumentList } from "@/components/DocumentList";
 import { Avatar, BannerArt } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { FUN_FACTS } from "@/lib/fun";
 import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { profileCompletion } from "@/lib/profile";
@@ -174,27 +175,17 @@ export default async function ProfilePage() {
               <input id="emergencyPhone" name="emergencyPhone" type="tel" defaultValue={unseal(user.emergencyPhone)} className="input" />
             </div>
             <div className="border-t border-line pt-4 sm:col-span-2">
-              <h3 className="text-[15px] font-bold">Pour faire connaissance</h3>
-              <p className="text-[13px] text-muted">Facultatif. Tes collègues le voient dans « Vie d'équipe », quand tu es le portrait de la semaine.</p>
+              <h3 className="text-[15px] font-bold">Quelques faits insolites sur moi</h3>
+              <p className="text-[13px] text-muted">Tout est facultatif. Tes collègues les découvrent dans « Vie d'équipe » et, de temps en temps, dans un « Le saviez-vous ? » sur leur page d'accueil.</p>
             </div>
-            <div>
-              <label className="label" htmlFor="funFood">
-                Mon plat préféré
-              </label>
-              <input id="funFood" name="funFood" defaultValue={user.funFood} maxLength={80} className="input" />
-            </div>
-            <div>
-              <label className="label" htmlFor="funTalent">
-                Mon talent caché
-              </label>
-              <input id="funTalent" name="funTalent" defaultValue={user.funTalent} maxLength={80} className="input" />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="funPlace">
-                Ma destination de rêve
-              </label>
-              <input id="funPlace" name="funPlace" defaultValue={user.funPlace} maxLength={80} className="input" />
-            </div>
+            {FUN_FACTS.map((f) => (
+              <div key={f.key}>
+                <label className="label" htmlFor={f.key}>
+                  {f.mine}
+                </label>
+                <input id={f.key} name={f.key} defaultValue={user[f.key]} maxLength={120} className="input" />
+              </div>
+            ))}
             <div className="sm:col-span-2" />
           </ActionForm>
         </section>

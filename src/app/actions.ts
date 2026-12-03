@@ -12,6 +12,7 @@ import { audit, notify } from "@/lib/email";
 import { getFile, safeMimeType, validateFile } from "@/lib/files";
 import { addDays, countDays, formatDate, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
 import { MAX_PHOTO_SIZE, TEAM_PAGE_URL, matchPortrait, parseTeamPage, sniffImage, type Candidate } from "@/lib/photos";
+import { FUN_FACTS } from "@/lib/fun";
 import { KUDO_KINDS } from "@/lib/kudos";
 import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
 
@@ -233,7 +234,7 @@ export async function saveProfile(form: FormData): Promise<Result> {
   if ([phone, emergencyPhone].some((p) => p && !/^[+0-9 ().-]{6,}$/.test(p))) return fail("Numéro de téléphone invalide.");
   await db.user.update({
     where: { id: actor.id },
-    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", funFood: text(form, "funFood").slice(0, 80), funTalent: text(form, "funTalent").slice(0, 80), funPlace: text(form, "funPlace").slice(0, 80), emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
+    data: { phone: seal(phone), address: seal(text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 120)])), emergencyName: seal(text(form, "emergencyName").slice(0, 120)), emergencyPhone: seal(emergencyPhone) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };
@@ -682,4 +683,31 @@ export async function removeKudo(id: string): Promise<Result> {
   if (kudo.fromId !== actor.id) await audit(actor.email, "Message retiré du mur");
   refresh();
   return { ok: true, message: "Message retiré." };
+}
+
+/** Remettre le totem d'une valeur à une ou plusieurs personnes. Réservé aux administrateurs (la direction). */
+export async function giveTotem(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  const value = KUDO_KINDS.find((v) => v.key === text(form, "value"));
+  if (!value) return fail("Choisis une valeur.");
+  const ids = [...new Set(form.getAll("toId").map(String))].slice(0, 30);
+  if (!ids.length) return fail("Choisis au moins une personne.");
+  const people = await db.user.findMany({ where: { id: { in: ids }, active: true }, select: { id: true, name: true } });
+  if (people.length !== ids.length) return fail("Une des personnes est introuvable.");
+  const givenAt = new Date();
+  await db.totem.createMany({ data: people.map((p) => ({ value: value.key, toId: p.id, byId: actor.id, note: text(form, "note").replace(/\s+/g, " ").slice(0, 240), givenAt })) });
+  await audit(actor.email, "Totem remis", `${value.label} : ${people.map((p) => p.name).join(", ")}`);
+  refresh();
+  return { ok: true, message: `Totem ${value.label} remis.`, celebrate: true };
+}
+
+/** Annuler la dernière remise d'un totem (erreur de saisie). Le totem revient aux précédents détenteurs. */
+export async function undoTotem(value: string): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  const last = await db.totem.findFirst({ where: { value }, orderBy: { givenAt: "desc" }, select: { givenAt: true } });
+  if (!last) return fail("Ce totem n'a pas encore été remis.");
+  await db.totem.deleteMany({ where: { value, givenAt: last.givenAt } });
+  await audit(actor.email, "Remise de totem annulée", KUDO_KINDS.find((v) => v.key === value)?.label ?? value);
+  refresh();
+  return { ok: true, message: "Dernière remise annulée." };
 }

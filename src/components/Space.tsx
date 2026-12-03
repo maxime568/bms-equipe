@@ -7,6 +7,8 @@ import { YearCalendar } from "@/components/YearCalendar";
 import { Avatar, BannerArt, Glyph, type Mood, fr } from "@/components/ui";
 import type { User } from "@prisma/client";
 import { canSeeDetails } from "@/lib/auth";
+import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
+import { valueOf } from "@/lib/kudos";
 import { photoOf } from "@/lib/photos";
 import { profileCompletion } from "@/lib/profile";
 import { summaryFor } from "@/lib/balances";
@@ -157,6 +159,13 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
     const n = Math.round((new Date(`${holiday[0]}T00:00:00Z`).getTime() - now.getTime()) / 86_400_000);
     news.push({ today: n === 0, icon: "check", title: n === 0 ? `Jour férié aujourd'hui : ${holiday[1]}` : `Prochain jour férié ${n === 1 ? "demain" : `dans ${n} jours`}`, text: n === 0 ? "Profites-en bien." : `${holiday[1]}, le ${formatDate(new Date(`${holiday[0]}T00:00:00Z`), false)}.` });
   }
+  // Le saviez-vous ? Un fait insolite d'un collègue, différent chaque jour et pour chacun.
+  const facts = readOnly
+    ? []
+    : (await db.user.findMany({ where: { active: true, id: { not: user.id }, OR: FUN_FACTS.map((f) => ({ [f.key]: { not: "" } })) }, select: { id: true, name: true, ...FUN_SELECT }, orderBy: { id: "asc" } })).flatMap((p) =>
+        FUN_FACTS.filter((f) => p[f.key]).map((f) => ({ id: p.id, name: p.name, label: f.about(p.name.split(" ")[0]), value: p[f.key] })),
+      );
+  const trivia = facts.length ? facts[(Math.floor(now.getTime() / 86_400_000) * 7 + user.id.charCodeAt(user.id.length - 1)) % facts.length] : null;
   const pool = news.some((n) => n.today) ? news.filter((n) => n.today) : news;
   const headline = pool.length ? pool[Math.floor(now.getTime() / 86_400_000) % pool.length] : null;
 
@@ -164,10 +173,12 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   const since = addDays(now, -14);
   const paid = readOnly ? [] : await db.expense.findMany({ where: { userId: user.id, status: "REMBOURSEE", paidAt: { gte: since } }, select: { id: true } });
   const cheers = readOnly ? [] : await db.kudo.findMany({ where: { toId: user.id, createdAt: { gte: since } }, select: { id: true, message: true, from: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 3 });
+  const myTotems = readOnly ? [] : await db.totem.findMany({ where: { toId: user.id, givenAt: { gte: since } }, select: { id: true, value: true } });
   const party = readOnly
     ? []
     : [
         ...(myBirthday ? [{ id: `anniv-${now.getUTCFullYear()}`, text: `Joyeux anniversaire ${firstName} !` }] : []),
+        ...myTotems.map((t) => ({ id: t.id, text: `Tu as reçu le totem ${valueOf(t.value)?.label ?? ""} !` })),
         ...cheers.map((k) => ({ id: k.id, text: `${k.from.name.split(" ")[0]} te dit bravo : « ${k.message} »` })),
         ...requests.filter((r) => r.status === "APPROUVEE" && r.source === "OUTIL" && r.decidedAt && r.decidedAt >= since && r.decidedById && r.decidedById !== user.id && r.endDate >= now).map((r) => ({ id: r.id, text: `${r.type.name} validé : ${formatRange(r.startDate, r.endDate, r.part)}.` })),
         ...paid.map((e) => ({ id: e.id, text: "Ta note de frais a été remboursée." })),
@@ -323,6 +334,15 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
                 )}
               </div>
             </div>
+          )}
+          {trivia && (
+            <Link href="/vie-equipe" className="card lift flex items-center gap-3 px-4 py-3" style={{ background: "linear-gradient(100deg, #f1ecfb, #fff 70%)" }}>
+              <Avatar name={trivia.name} size={36} photo={photo(trivia.id)} />
+              <div className="text-[13px] leading-tight">
+                <span className="mb-0.5 block text-[11px] font-semibold tracking-wide text-[#5b3fc4] uppercase">Le saviez-vous ?</span>
+                <span className="text-muted">{trivia.label} :</span> <b>{trivia.value}</b>
+              </div>
+            </Link>
           )}
           {!readOnly && (
             <Link href="/vie-equipe" className="card lift flex items-center gap-3 px-4 py-3">

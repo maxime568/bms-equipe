@@ -94,6 +94,9 @@ model User {
   funFood        String    @default("")
   funTalent      String    @default("")
   funPlace       String    @default("")
+  funFilm        String    @default("")
+  funMusic       String    @default("")
+  funFact        String    @default("")
   emergencyName  String    @default("")
   emergencyPhone String    @default("")
   teamId     String?
@@ -117,6 +120,8 @@ model User {
   photo           Photo?
   kudosSent       Kudo[]    @relation("KudoFrom")
   kudosReceived   Kudo[]    @relation("KudoTo")
+  totems          Totem[]   @relation("TotemTo")
+  totemsGiven     Totem[]   @relation("TotemBy")
 
   @@index([managerId])
   @@index([teamId])
@@ -315,5 +320,22 @@ model Kudo {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+  @@index([toId])
+}
+
+/// Remise d'un totem : une valeur BMS incarnée par une personne, décernée par la direction.
+model Totem {
+  id        String   @id @default(cuid())
+  /// Clé de la valeur (voir src/lib/kudos.ts).
+  value     String
+  toId      String
+  to        User     @relation("TotemTo", fields: [toId], references: [id], onDelete: Cascade)
+  byId      String?
+  by        User?    @relation("TotemBy", fields: [byId], references: [id], onDelete: SetNull)
+  note      String   @default("")
+  /// Les personnes récompensées ensemble partagent la même date de remise.
+  givenAt   DateTime
+
+  @@index([value, givenAt])
   @@index([toId])
 }
