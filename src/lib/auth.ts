@@ -49,6 +49,14 @@ if (devLoginEnabled) {
   );
 }
 
+/**
+ * L'outil est-il ouvert aux salariés ? Tant qu'un administrateur ne l'a pas ouvert dans Réglages,
+ * seuls les administrateurs entrent : le temps de vérifier les données et les documents repris.
+ */
+export async function accessOpen() {
+  return (await db.setting.findUnique({ where: { key: "accessOpen" } }))?.value === "1";
+}
+
 /** Vrai dès que la base contient au moins un compte qui n'est pas un compte de démonstration. */
 export async function hasRealUsers() {
   return (await db.user.count({ where: { NOT: { email: { endsWith: "@demo.local" } } } })) > 0;
@@ -66,7 +74,7 @@ export const authOptions: NextAuthOptions = {
       if (allowedDomain && !email.endsWith(`@${allowedDomain}`)) return false;
 
       const existing = await db.user.findUnique({ where: { email } });
-      if (existing) return existing.active;
+      if (existing) return existing.active && (existing.role === "ADMIN" || (await accessOpen()));
 
       // Seuls les administrateurs déclarés sont créés à leur première connexion ;
       // les salariés sont ajoutés par la RH (ou par la reprise Factorial).
@@ -87,7 +95,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const email = session?.user?.email?.toLowerCase();
   if (!email) return null;
   const user = await db.user.findUnique({ where: { email } });
-  return user && user.active ? user : null;
+  if (!user || !user.active) return null;
+  // Outil fermé : une session déjà ouverte par un salarié ne donne plus accès à rien.
+  if (user.role !== "ADMIN" && !email.endsWith("@demo.local") && !(await accessOpen())) return null;
+  return user;
 });
 
 export async function requireUser(roles?: Role[]): Promise<CurrentUser> {

@@ -491,6 +491,15 @@ export async function saveLeaveType(form: FormData): Promise<Result> {
   return { ok: true, message: "Type d'absence enregistré." };
 }
 
+/** Ouvre ou ferme l'outil aux salariés. Fermé, seuls les administrateurs peuvent se connecter. */
+export async function setAccessOpen(open: boolean): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  await db.setting.upsert({ where: { key: "accessOpen" }, create: { key: "accessOpen", value: open ? "1" : "0" }, update: { value: open ? "1" : "0" } });
+  await audit(actor.email, open ? "Outil ouvert aux salariés" : "Outil fermé aux salariés", "");
+  refresh();
+  return { ok: true, message: open ? "L'outil est ouvert à tous les salariés." : "L'outil est fermé : seuls les administrateurs peuvent se connecter." };
+}
+
 /** Droits d'une personne dans l'outil (administrateur, RH, accès Finance), réglés par un administrateur. */
 export async function setAccess(form: FormData): Promise<Result> {
   const actor = await requireUser(["ADMIN"]);

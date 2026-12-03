@@ -1,4 +1,4 @@
-import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings, setAccess } from "@/app/actions";
+import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings, setAccess, setAccessOpen } from "@/app/actions";
 import { ActionButton, ActionForm } from "@/components/ActionForm";
 import { Avatar, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -31,6 +31,7 @@ export default async function SettingsPage() {
   ]);
   const staff = await db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, jobTitle: true, role: true, finance: true } });
   const privileged = staff.filter((p) => p.role !== "SALARIE" || p.finance).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name, "fr") : a.role === "ADMIN" ? -1 : b.role === "ADMIN" ? 1 : a.role === "RH" ? -1 : 1));
+  const open = settings.accessOpen === "1";
   const roleOptions = (
     <>
       <option value="SALARIE">Salarié</option>
@@ -41,6 +42,16 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Réglages" subtitle="Toutes les règles se changent ici, sans toucher au code." />
+      <section className={`rise mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border p-5 md:p-6 ${open ? "border-line bg-white" : "border-[#f3d9a8] bg-[#fdf6e7]"}`}>
+        <div className="max-w-2xl">
+          <h2 className="h2 mb-1 flex items-center gap-2">
+            <span className={`size-2 rounded-full ${open ? "bg-lagoon" : "bg-accent"}`} />
+            {open ? "L'outil est ouvert aux salariés" : "L'outil est fermé : toi et les autres administrateurs seulement"}
+          </h2>
+          <p className="text-[13px] text-muted">{open ? "Chaque salarié peut se connecter avec son compte Google BMS et voit son espace, ses documents et son équipe." : "Aucun salarié ne peut se connecter, même avec son compte Google BMS. Prends le temps de vérifier les soldes, les contrats et les fiches, puis ouvre."}</p>
+        </div>
+        {open ? <ActionButton action={setAccessOpen.bind(null, false)} label="Refermer l'outil" confirm="Refermer l'outil ? Les salariés connectés seront déconnectés." /> : <ActionButton action={setAccessOpen.bind(null, true)} label="Ouvrir aux salariés" className="btn-primary" confirm="Ouvrir l'outil à tous les salariés ? Ils verront leurs soldes et leurs documents." />}
+      </section>
       <section className="card rise mb-6 p-5 md:p-6">
         <h2 className="h2 mb-1">Droits d'accès</h2>
         <p className="mb-4 max-w-3xl text-[13px] text-muted">

@@ -34,7 +34,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <h1 className="text-[26px] leading-tight text-ink">BMS Team</h1>
         <p className="mt-1 mb-6 text-sm text-muted">Connecte-toi avec ton compte BMS.</p>
-        {error && <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Connexion refusée. Utilise ton adresse @bms-inter.com, ou demande à la RH d'ajouter ton compte.</p>}
+        {error && <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Connexion refusée. L'outil n'est peut-être pas encore ouvert. Sinon, utilise ton adresse @bms-inter.com ou demande à la RH d'ajouter ton compte.</p>}
         {googleEnabled && <GoogleButton />}
         {demoOpen && (
           <div className={googleEnabled ? "mt-6 border-t border-line pt-5" : ""}>

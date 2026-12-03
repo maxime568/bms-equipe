@@ -14,6 +14,8 @@ export const SETTING_DEFAULTS = {
   sickCertificateAfter: "3",
   /** Envoi réel des e-mails. Tant que ce réglage vaut 0, les messages sont seulement enregistrés. */
   mailEnabled: "0",
+  /** Ouverture de l'outil aux salariés. Tant que ce réglage vaut 0, seuls les administrateurs peuvent se connecter. */
+  accessOpen: "0",
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
