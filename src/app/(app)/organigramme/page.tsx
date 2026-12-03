@@ -1,3 +1,4 @@
+import { photoOf } from "@/lib/photos";
 import { OrgTree, type OrgNode } from "@/components/OrgTree";
 import { Avatar, PageHeader, Tabs } from "@/components/ui";
 import { isHR, requireUser } from "@/lib/auth";
@@ -32,6 +33,7 @@ export default async function OrgChartPage({
   searchParams: Promise<{ vue?: string }>;
 }) {
   const user = await requireUser();
+  const photo = await photoOf();
   const hr = isHR(user);
   const view = (await searchParams).vue === "arbre" ? "arbre" : "equipes";
   const now = currentDay();
@@ -90,6 +92,7 @@ export default async function OrgChartPage({
     name: n.name,
     jobTitle: cleanTitle(n.jobTitle),
     color: colorOf(n.team?.name),
+    photo: photo(n.id),
     state: (status.get(n.id) as "out" | "remote" | undefined) ?? null,
     reports: n.reports.map(toOrg),
   });
@@ -100,7 +103,7 @@ export default async function OrgChartPage({
       style={{ borderTop: `4px solid ${colorOf(n.team?.name)}` }}
     >
       <div className="mx-auto mb-1.5 w-fit">
-        <Avatar name={n.name} size={42} />
+        <Avatar name={n.name} size={42} photo={photo(n.id)} />
       </div>
       <div className="truncate text-[13px] leading-tight font-bold">
         {n.name}
@@ -237,6 +240,13 @@ export default async function OrgChartPage({
                           <span className="shrink-0 text-right text-[12px] leading-tight text-muted">
                             Manager
                             <span className="block font-medium text-ink">{boss.name}</span>
+                          </span>
+                        )}
+                        {/* Clin d'œil : la direction, sans manager, rend des comptes aux clients. */}
+                        {!boss && team === "Direction" && (
+                          <span className="shrink-0 text-right text-[12px] leading-tight text-muted">
+                            Manager
+                            <span className="block font-medium text-ink">Nos clients</span>
                           </span>
                         )}
                         {status.get(m.id) && (

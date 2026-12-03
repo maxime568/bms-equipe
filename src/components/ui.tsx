@@ -18,7 +18,10 @@ export function PageHeader({ eyebrow, title, subtitle, children }: { eyebrow?: R
 const TONES = ["#4a2260", "#0b7d73", "#b8324f", "#a85a0b", "#5b3fc4", "#2d5fa8"];
 
 /** Pastille aux initiales, de couleur stable pour une même personne. */
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 36, photo }: { name: string; size?: number; photo?: string | null }) {
+  // Portrait cadré sur le haut de l'image : le visage, avec le fond coloré du site derrière.
+  // eslint-disable-next-line @next/next/no-img-element
+  if (photo) return <img src={photo} alt="" width={size} height={size} loading="lazy" decoding="async" className="shrink-0 rounded-full bg-page object-cover object-top ring-1 ring-black/5" style={{ width: size, height: size }} />;
   const initials = name
     .split(/\s+/)
     .map((p) => p[0])

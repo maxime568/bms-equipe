@@ -110,6 +110,7 @@ model User {
   expensesIn      Expense[] @relation("ExpenseApprover")
   expensesDecided Expense[] @relation("ExpenseDecider")
   expensesPaid    Expense[] @relation("ExpensePayer")
+  photo           Photo?
 
   @@index([managerId])
   @@index([teamId])
@@ -196,6 +197,20 @@ model Holiday {
   id   String   @id @default(cuid())
   date DateTime @unique @db.Date
   name String
+}
+
+/// Photo de profil. Sans salarié rattaché, c'est une photo reprise du site web qui attend d'être associée à la main.
+model Photo {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Pour une photo en attente : prénom, poste et équipe lus sur le site.
+  label     String   @default("")
+  /// SITE (reprise du site web) ou MANUEL (déposée par la personne ou la RH, jamais écrasée par une reprise).
+  source    String   @default("MANUEL")
+  mimeType  String
+  data      Bytes
+  updatedAt DateTime @updatedAt
 }
 
 model Setting {

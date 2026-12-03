@@ -6,6 +6,7 @@ import { YearCalendar } from "@/components/YearCalendar";
 import { Avatar, Glyph, fr } from "@/components/ui";
 import type { User } from "@prisma/client";
 import { canSeeDetails } from "@/lib/auth";
+import { photoOf } from "@/lib/photos";
 import { profileCompletion } from "@/lib/profile";
 import { summaryFor } from "@/lib/balances";
 import { db } from "@/lib/db";
@@ -20,6 +21,7 @@ import { loadContext } from "@/lib/settings";
  */
 export async function Space({ user, viewer, annee, basePath }: { user: User; viewer: User; annee?: string; basePath: string }) {
   const readOnly = viewer.id !== user.id;
+  const photo = await photoOf();
   const now = currentDay();
   const year = /^\d{4}$/.test(annee ?? "") ? Number(annee) : now.getUTCFullYear();
   const ctx = await loadContext();
@@ -85,6 +87,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   });
   const around = await Promise.all(
     outToday.map(async (r) => ({
+      id: r.user.id,
       name: r.user.name,
       label: r.type.counter === "TELETRAVAIL" ? "Télétravail" : (await canSeeDetails(user, r.user.id)) ? r.type.name : "Absent·e",
     })),
@@ -210,7 +213,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
               <div className="flex -space-x-2">
                 {around.slice(0, 5).map((a) => (
                   <span key={a.name} className="rounded-full ring-2 ring-white" title={`${a.name} · ${a.label}`}>
-                    <Avatar name={a.name} size={32} />
+                    <Avatar name={a.name} size={32} photo={photo(a.id)} />
                   </span>
                 ))}
               </div>

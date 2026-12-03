@@ -6,6 +6,7 @@ import { isHR, requireUser, teamOf } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mailLive } from "@/lib/email";
 import { isFinance } from "@/lib/expenses";
+import { photoOf } from "@/lib/photos";
 import { formatStamp, lastImport } from "@/lib/factorial";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -35,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     hr ? mailLive() : true,
   ]);
   const imported = await lastImport();
+  const myPhoto = (await photoOf())(user.id);
   const toValidate = pendingRequests + pendingCredits + pendingExpenses;
   const validates = hr || team.length > 0 || toValidate > 0;
 
@@ -126,6 +128,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <img src="/equipe-bms.webp" alt="" className="mb-3 aspect-[16/9] w-full rounded-xl object-cover object-center opacity-80 ring-1 ring-white/10" />
             {imported && <p className="mb-3 px-2.5 text-[11px] leading-snug text-white/40">Données Factorial du {formatStamp(imported.at)}</p>}
             <div className="flex items-center gap-2.5 border-t border-white/10 px-2.5 pt-3">
+              {myPhoto ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={myPhoto} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full object-cover object-top ring-1 ring-white/20" />
+              ) : (
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-[12px] font-semibold text-white">
                 {user.name
                   .split(/\s+/)
@@ -134,6 +140,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   .join("")
                   .toUpperCase()}
               </span>
+              )}
               <div className="min-w-0 text-[13px] leading-tight">
                 <div className="truncate font-medium">{user.name}</div>
                 <SignOutButton />

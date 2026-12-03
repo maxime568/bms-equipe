@@ -18,6 +18,7 @@ export type EmployeeRow = {
   role: string;
   policy: string;
   contract: boolean;
+  photo?: string | null;
 };
 type SortKey = "name" | "jobTitle" | "team" | "manager" | "start";
 
@@ -205,7 +206,7 @@ export function EmployeesTable({
                     href={`/rh/salaries/${r.id}`}
                     className="flex items-center gap-2.5 font-semibold whitespace-nowrap hover:text-brand"
                   >
-                    <Avatar name={r.name} size={30} />
+                    <Avatar name={r.name} size={30} photo={r.photo} />
                     {r.name}
                     {r.role !== "SALARIE" && (
                       <span className="badge-blue">

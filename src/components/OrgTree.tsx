@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Avatar } from "./ui";
 
-export type OrgNode = { id: string; name: string; jobTitle: string; color: string; state: "out" | "remote" | null; reports: OrgNode[] };
+export type OrgNode = { id: string; name: string; jobTitle: string; color: string; photo?: string | null; state: "out" | "remote" | null; reports: OrgNode[] };
 
 const count = (n: OrgNode): number => n.reports.reduce((s, r) => s + count(r), n.reports.length);
 
@@ -52,7 +52,7 @@ export function OrgTree({ roots, me, linkBase }: { roots: OrgNode[]; me: string;
     const body = (
       <div id={`org-${n.id}`} className={`lift relative w-[172px] rounded-2xl border bg-white px-3 pt-3 text-center transition-shadow ${n.reports.length ? "pb-5" : "pb-3"} ${n.id === found ? "border-accent ring-4 ring-accent/40" : n.id === me ? "border-ink shadow-md" : "border-line"}`} style={{ borderTop: `4px solid ${n.color}` }}>
         <div className="relative mx-auto mb-1.5 w-fit">
-          <Avatar name={n.name} size={42} />
+          <Avatar name={n.name} size={42} photo={n.photo} />
           {n.state && <span className={`absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full border-2 border-white ${n.state === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`} title={n.state === "out" ? "Absent·e aujourd'hui" : "En télétravail aujourd'hui"} />}
         </div>
         <div className="truncate text-[13px] leading-tight font-bold" title={n.name}>{n.name}</div>
@@ -126,7 +126,7 @@ export function OrgTree({ roots, me, linkBase }: { roots: OrgNode[]; me: string;
                       setQuery("");
                     }}
                   >
-                    <Avatar name={m.name} size={26} />
+                    <Avatar name={m.name} size={26} photo={m.photo} />
                     <span className="min-w-0">
                       <b className="block truncate">{m.name}</b>
                       <span className="block truncate text-[12px] text-muted">{m.jobTitle}</span>

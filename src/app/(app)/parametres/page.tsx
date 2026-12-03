@@ -1,4 +1,5 @@
-import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings, setAccess, setAccessOpen } from "@/app/actions";
+import { photoOf } from "@/lib/photos";
+import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings, setAccess, setAccessOpen, assignPhoto, discardPhoto, importSitePhotos } from "@/app/actions";
 import { ActionButton, ActionForm } from "@/components/ActionForm";
 import { Avatar, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -19,6 +20,7 @@ const FIELDS: { key: "annualDays" | "carryOverMax" | "remoteDays" | "sickDays" |
 ];
 
 export default async function SettingsPage() {
+  const photo = await photoOf();
   const me = await requireUser(["ADMIN"]);
   const now = currentDay();
   const imported = await lastImport();
@@ -32,6 +34,8 @@ export default async function SettingsPage() {
   const staff = await db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, jobTitle: true, role: true, finance: true } });
   const privileged = staff.filter((p) => p.role !== "SALARIE" || p.finance).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name, "fr") : a.role === "ADMIN" ? -1 : b.role === "ADMIN" ? 1 : a.role === "RH" ? -1 : 1));
   const open = settings.accessOpen === "1";
+  const [waitingPhotos, withPhoto] = await Promise.all([db.photo.findMany({ where: { userId: null }, orderBy: { label: "asc" }, select: { id: true, label: true } }), db.photo.count({ where: { userId: { not: null } } })]);
+  const noPhoto = staff.filter((p) => !photo(p.id));
   const roleOptions = (
     <>
       <option value="SALARIE">Salarié</option>
@@ -63,7 +67,7 @@ export default async function SettingsPage() {
               <ActionForm action={setAccess} submit="Enregistrer" buttonClass="btn-secondary btn-sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <input type="hidden" name="id" value={p.id} />
                 <div className="flex min-w-[220px] flex-1 items-center gap-2.5">
-                  <Avatar name={p.name} size={32} />
+                  <Avatar name={p.name} size={32} photo={photo(p.id)} />
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold">
                       {p.name}
@@ -104,6 +108,51 @@ export default async function SettingsPage() {
             Accès Finance
           </label>
         </ActionForm>
+      </section>
+      <section className="card rise mb-6 p-5 md:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 className="h2 mb-1">Photos de profil</h2>
+            <p className="text-[13px] text-muted">
+              {withPhoto} salarié{withPhoto > 1 ? "s ont" : " a"} une photo sur {staff.length}. La reprise copie les portraits de la page équipe du site web et les rattache par prénom, équipe et poste. Une photo déposée à la main n'est jamais remplacée. Chacun peut ensuite changer la sienne dans Mon profil.
+            </p>
+          </div>
+          <ActionButton action={importSitePhotos} label="Reprendre les photos du site" className="btn-secondary" confirm="Reprendre les portraits depuis le site web ? Cela peut prendre une minute." />
+        </div>
+        {waitingPhotos.length > 0 && (
+          <>
+            <h3 className="mt-5 mb-2 text-[13px] font-semibold">
+              {waitingPhotos.length} photo{waitingPhotos.length > 1 ? "s" : ""} à associer à la main
+            </h3>
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {waitingPhotos.map((w) => (
+                <li key={w.id} className="flex items-center gap-3 rounded-2xl border border-line p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/photos/${w.id}?attente=1`} alt="" width={56} height={56} className="size-14 shrink-0 rounded-full bg-page object-cover object-top" />
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1.5 truncate text-[13px] font-medium" title={w.label}>
+                      {w.label}
+                    </div>
+                    <ActionForm action={assignPhoto} submit="Associer" buttonClass="btn-secondary btn-sm" className="flex items-center gap-2">
+                      <input type="hidden" name="photoId" value={w.id} />
+                      <select name="userId" defaultValue="" className="input min-w-0 flex-1 !py-1.5 text-[13px]" aria-label={`Personne sur la photo ${w.label}`}>
+                        <option value="" disabled>
+                          Qui est-ce ?
+                        </option>
+                        {noPhoto.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </ActionForm>
+                    <ActionButton action={discardPhoto.bind(null, w.id)} label="Écarter cette photo" className="mt-1 text-[12px] text-muted hover:text-ink hover:underline" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
       <section className="card rise mb-6 p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

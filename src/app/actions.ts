@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { audit, notify } from "@/lib/email";
 import { getFile, safeMimeType, validateFile } from "@/lib/files";
 import { addDays, countDays, formatDate, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
+import { MAX_PHOTO_SIZE, TEAM_PAGE_URL, matchPortrait, parseTeamPage, sniffImage, type Candidate } from "@/lib/photos";
 import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
 
 export type Result = { ok: true; message?: string; celebrate?: boolean } | { ok: false; error: string };
@@ -489,6 +490,122 @@ export async function saveLeaveType(form: FormData): Promise<Result> {
   await db.leaveType.update({ where: { id }, data: { name, color, active: form.get("active") === "on", attachment: form.get("attachment") === "on" } });
   refresh();
   return { ok: true, message: "Type d'absence enregistré." };
+}
+
+// ------------------------------------------------------------------ Photos de profil
+
+/** Dépose une photo : la sienne, ou celle d'un salarié quand c'est la RH. */
+export async function savePhoto(form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  const userId = text(form, "userId") || actor.id;
+  if (userId !== actor.id && !isHR(actor)) return fail("Tu ne peux changer que ta propre photo.");
+  const file = getFile(form, "photo");
+  if (!file) return fail("Choisis une photo.");
+  if (file.size > MAX_PHOTO_SIZE) return fail("La photo dépasse 3 Mo.");
+  const data = Buffer.from(await file.arrayBuffer());
+  const mimeType = sniffImage(data);
+  if (!mimeType) return fail("Formats acceptés : JPG, PNG ou WebP.");
+  await db.photo.upsert({ where: { userId }, create: { userId, mimeType, data, source: "MANUEL" }, update: { mimeType, data, source: "MANUEL", label: "" } });
+  refresh();
+  return { ok: true, message: "Photo enregistrée." };
+}
+
+export async function removePhoto(userId: string): Promise<Result> {
+  const actor = await requireUser();
+  if (userId !== actor.id && !isHR(actor)) return fail("Tu ne peux retirer que ta propre photo.");
+  await db.photo.deleteMany({ where: { userId } });
+  refresh();
+  return { ok: true, message: "Photo retirée." };
+}
+
+async function download(url: string, hosts: string[]) {
+  const target = new URL(url);
+  if (target.protocol !== "https:" && !process.env.TEAM_PAGE_URL) throw new Error("adresse refusée");
+  if (!hosts.includes(target.hostname)) throw new Error("adresse refusée");
+  const res = await fetch(target, { headers: { "User-Agent": "Mozilla/5.0 (compatible; BMS-Team)" }, signal: AbortSignal.timeout(20_000), redirect: "follow" });
+  if (!res.ok) throw new Error(`réponse ${res.status}`);
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.length > MAX_PHOTO_SIZE) throw new Error("fichier trop lourd");
+  return data;
+}
+
+/**
+ * Reprend les portraits de la page équipe du site web. Chaque photo est copiée ici puis rattachée au salarié
+ * du même prénom (départagé par l'équipe et le poste). Au moindre doute, elle attend d'être associée à la main.
+ * Une photo déposée à la main n'est jamais remplacée.
+ */
+export async function importSitePhotos(): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  const page = new URL(TEAM_PAGE_URL);
+  const hosts = [page.hostname, "cdn.shopify.com"];
+  let portraits;
+  try {
+    portraits = parseTeamPage((await download(TEAM_PAGE_URL, hosts)).toString("utf8"));
+  } catch (e) {
+    return fail(`Impossible de lire la page du site (${e instanceof Error ? e.message : "erreur"}).`);
+  }
+  if (!portraits.length) return fail("Aucun portrait trouvé sur la page du site : sa mise en page a peut-être changé.");
+
+  const people = await db.user.findMany({ where: { active: true }, select: { id: true, name: true, jobTitle: true, team: { select: { name: true } }, photo: { select: { source: true } } } });
+  const candidates: Candidate[] = people.map((p) => ({ id: p.id, name: p.name, jobTitle: p.jobTitle, team: p.team?.name ?? "" }));
+  const manual = new Set(people.filter((p) => p.photo?.source === "MANUEL").map((p) => p.id));
+  await db.photo.deleteMany({ where: { userId: null } });
+
+  const taken = new Set<string>();
+  let linked = 0;
+  let waiting = 0;
+  let failed = 0;
+  let kept = 0;
+  const queue = [...portraits];
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      try {
+        const match = matchPortrait(p, candidates);
+        if (match && manual.has(match.id)) {
+          kept++;
+          continue;
+        }
+        const sized = `${p.url}${p.url.includes("?") ? "&" : "?"}width=480`;
+        const data = await download(new URL(sized, page).toString(), hosts).catch(() => download(new URL(p.url, page).toString(), hosts));
+        const mimeType = sniffImage(data);
+        if (!mimeType) throw new Error("format inconnu");
+        const label = [p.name, p.job, p.team].filter(Boolean).join(" · ");
+        if (match && !taken.has(match.id)) {
+          taken.add(match.id);
+          await db.photo.upsert({ where: { userId: match.id }, create: { userId: match.id, mimeType, data, source: "SITE", label }, update: { mimeType, data, source: "SITE", label } });
+          linked++;
+        } else {
+          await db.photo.create({ data: { mimeType, data, source: "SITE", label } });
+          waiting++;
+        }
+      } catch {
+        failed++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  await audit(actor.email, "Reprise des photos du site", `${linked} associées · ${waiting} à associer · ${failed} en échec`);
+  refresh();
+  return { ok: true, message: `${linked} photo${linked > 1 ? "s" : ""} associée${linked > 1 ? "s" : ""}, ${waiting} à associer à la main${kept ? `, ${kept} conservée${kept > 1 ? "s" : ""} (déposées à la main)` : ""}${failed ? `, ${failed} en échec` : ""}.` };
+}
+
+/** Rattache à la main une photo du site restée sans propriétaire. */
+export async function assignPhoto(form: FormData): Promise<Result> {
+  await requireUser(["ADMIN"]);
+  const userId = text(form, "userId");
+  const photo = await db.photo.findFirst({ where: { id: text(form, "photoId"), userId: null } });
+  if (!photo) return fail("Cette photo n'est plus en attente.");
+  if (!(await db.user.findUnique({ where: { id: userId } }))) return fail("Choisis la personne.");
+  await db.$transaction([db.photo.deleteMany({ where: { userId } }), db.photo.update({ where: { id: photo.id }, data: { userId } })]);
+  refresh();
+  return { ok: true, message: "Photo associée." };
+}
+
+export async function discardPhoto(photoId: string): Promise<Result> {
+  await requireUser(["ADMIN"]);
+  await db.photo.deleteMany({ where: { id: photoId, userId: null } });
+  refresh();
+  return { ok: true, message: "Photo écartée." };
 }
 
 /** Ouvre ou ferme l'outil aux salariés. Fermé, seuls les administrateurs peuvent se connecter. */

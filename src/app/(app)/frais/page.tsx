@@ -1,3 +1,4 @@
+import { photoOf } from "@/lib/photos";
 import { cancelExpense, unpayExpense } from "@/app/actions";
 import { ActionButton } from "@/components/ActionForm";
 import { ExpenseDialog, PayButton } from "@/components/ExpenseDialog";
@@ -30,6 +31,7 @@ function Receipt({ id }: { id: string }) {
 }
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ vue?: string; annee?: string }> }) {
+  const photo = await photoOf();
   const user = await requireUser();
   const finance = isFinance(user);
   const params = await searchParams;
@@ -130,7 +132,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               <section key={p.id} className="card rise p-5 md:p-6" style={{ "--i": i + 1 } as React.CSSProperties}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={p.name} size={42} />
+                    <Avatar name={p.name} size={42} photo={photo(p.id)} />
                     <div className="min-w-0">
                       <div className="truncate text-[17px] font-bold">{p.name}</div>
                       <div className="text-[13px] text-muted">

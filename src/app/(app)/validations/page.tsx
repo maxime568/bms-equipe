@@ -1,3 +1,4 @@
+import { photoOf } from "@/lib/photos";
 import { DecisionButtons } from "@/components/ApprovalCard";
 import { Avatar, Empty, PageHeader, StatusBadge, TypeChip, fr } from "@/components/ui";
 import { isHR, requireUser, teamOf } from "@/lib/auth";
@@ -8,6 +9,7 @@ import { formatDate, formatRange } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
 export default async function ValidationsPage() {
+  const photo = await photoOf();
   const user = await requireUser();
   const hr = isHR(user);
   const team = await teamOf(user.id);
@@ -46,6 +48,7 @@ export default async function ValidationsPage() {
     },
     select: {
       id: true,
+      userId: true,
       date: true,
       amount: true,
       currency: true,
@@ -101,7 +104,7 @@ export default async function ValidationsPage() {
         <div className="p-5 md:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={r.user.name} size={46} />
+              <Avatar name={r.user.name} size={46} photo={photo(r.userId)} />
               <div className="min-w-0">
                 <div className="truncate text-[17px] font-bold">{r.user.name}</div>
                 <div className="text-[13px] text-muted">
@@ -151,7 +154,7 @@ export default async function ValidationsPage() {
             {credits.map((c, i) => (
               <article key={c.id} className="card rise flex flex-wrap items-center justify-between gap-3 p-5" style={{ "--i": i + 1 } as React.CSSProperties}>
                 <div className="flex items-center gap-3">
-                  <Avatar name={c.user.name} />
+                  <Avatar name={c.user.name} photo={photo(c.userId)} />
                   <div>
                     <div className="font-bold">{c.user.name}</div>
                     <div className="text-[13px] text-muted">
@@ -177,7 +180,7 @@ export default async function ValidationsPage() {
                 <div className="h-1.5 bg-accent" />
                 <div className="p-5 md:p-6">
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar name={e.user.name} size={46} />
+                    <Avatar name={e.user.name} size={46} photo={photo(e.userId)} />
                     <div className="min-w-0">
                       <div className="truncate text-[17px] font-bold">{e.user.name}</div>
                       <div className="text-[13px] text-muted">

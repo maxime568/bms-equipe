@@ -1,3 +1,5 @@
+import { PhotoForm } from "@/components/PhotoForm";
+import { photoOf } from "@/lib/photos";
 import { saveProfile } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { DocumentList } from "@/components/DocumentList";
@@ -10,6 +12,7 @@ import { formatDate, fullMonths, today as currentDay, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
 export default async function ProfilePage() {
+  const photo = await photoOf();
   const user = await requireUser();
   const now = currentDay();
   const [manager, team, documents, ctx, reports] = await Promise.all([
@@ -63,12 +66,15 @@ export default async function ProfilePage() {
   return (
     <>
       <section className="card rise mb-6 flex flex-wrap items-center gap-5 p-5 md:p-6">
-        <Avatar name={user.name} size={72} />
+        <Avatar name={user.name} size={72} photo={photo(user.id)} />
         <div className="min-w-0 flex-1">
           <h1 className="h1">{user.name}</h1>
           <p className="mt-1.5 text-sm text-muted">
             {[user.jobTitle, team?.name].filter(Boolean).join(" · ")} · {user.email}
           </p>
+          <div className="mt-2">
+            <PhotoForm userId={user.id} hasPhoto={Boolean(photo(user.id))} />
+          </div>
         </div>
         <div className="w-full sm:w-56">
           <div className="flex items-baseline justify-between text-[13px]">
@@ -98,7 +104,7 @@ export default async function ProfilePage() {
                 <dd className="flex items-center gap-2 font-semibold">
                   {manager ? (
                     <>
-                      <Avatar name={manager.name} size={28} />
+                      <Avatar name={manager.name} size={28} photo={user.managerId ? photo(user.managerId) : null} />
                       {manager.name}
                     </>
                   ) : (

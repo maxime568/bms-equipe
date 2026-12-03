@@ -1,3 +1,5 @@
+import { PhotoForm } from "@/components/PhotoForm";
+import { photoOf } from "@/lib/photos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addAdjustment, saveEmployee, uploadDocument } from "@/app/actions";
@@ -16,6 +18,7 @@ import { formatDate, today as currentDay, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
 export default async function EmployeePage({ params }: { params: Promise<{ id: string }> }) {
+  const photo = await photoOf();
   const actor = await requireUser(["ADMIN", "RH"]);
   const { id } = await params;
   const person = await db.user.findUnique({
@@ -95,10 +98,13 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
       </Link>
       <div className="rise mb-7 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Avatar name={person.name} size={64} />
+          <Avatar name={person.name} size={64} photo={photo(person.id)} />
           <div>
             <h1 className="h1">{person.name}</h1>
             <p className="mt-1.5 text-[15px] text-muted">{[person.jobTitle, person.team?.name, person.manager ? `manager : ${person.manager.name}` : "sans manager"].filter(Boolean).join(" · ")}</p>
+            <div className="mt-1.5">
+              <PhotoForm userId={person.id} hasPhoto={Boolean(photo(person.id))} />
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -1,3 +1,4 @@
+import { photoOf } from "@/lib/photos";
 import Link from "next/link";
 import { Avatar, PageHeader } from "@/components/ui";
 import { requireUser, visibleUserIds } from "@/lib/auth";
@@ -9,6 +10,7 @@ const DOW = ["D", "L", "M", "M", "J", "V", "S"];
 const HIDDEN = "#b9afc4";
 
 export default async function TeamCalendarPage({ searchParams }: { searchParams: Promise<{ mois?: string; equipe?: string }> }) {
+  const photo = await photoOf();
   const user = await requireUser();
   const params = await searchParams;
   const now = currentDay();
@@ -99,7 +101,7 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
               <tr key={p.id} className="group">
                 <td className="sticky left-0 z-10 border-t border-line bg-white px-4 py-2 group-hover:bg-page">
                   <div className="flex items-center gap-2.5">
-                    <Avatar name={p.name} size={28} />
+                    <Avatar name={p.name} size={28} photo={photo(p.id)} />
                     <div className="min-w-0">
                       <div className="truncate text-[13px] font-semibold">{p.name}</div>
                       {!teamFilter && <div className="truncate text-[11px] text-muted">{p.team?.name}</div>}

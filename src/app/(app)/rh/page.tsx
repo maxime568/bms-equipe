@@ -1,3 +1,4 @@
+import { photoOf } from "@/lib/photos";
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { BulkUpload } from "@/components/BulkUpload";
@@ -61,6 +62,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
 }
 
 async function MonthView({ mois, pending, holidays, rules }: { mois?: string; pending: number; holidays: ReadonlySet<string>; rules: Parameters<typeof hrRows>[1] }) {
+  const photo = await photoOf();
   const now = currentDay();
   const match = /^(\d{4})-(\d{2})$/.exec(mois ?? "");
   const first = match ? utc(Number(match[1]), Number(match[2]) - 1, 1) : utc(now.getUTCFullYear(), now.getUTCMonth(), 1);
@@ -170,7 +172,7 @@ async function MonthView({ mois, pending, holidays, rules }: { mois?: string; pe
                 <tr key={r.id} className="transition-colors hover:bg-page">
                   <td className="td pl-5">
                     <Link href={`/rh/salaries/${r.userId}`} className="flex items-center gap-2.5 font-semibold hover:text-brand">
-                      <Avatar name={r.user.name} size={28} />
+                      <Avatar name={r.user.name} size={28} photo={photo(r.userId)} />
                       <span>
                         {r.user.name}
                         <span className="block text-[12px] font-normal text-muted">{r.user.team?.name}</span>
@@ -291,6 +293,7 @@ async function BalancesView({ year, rules }: { year: number; rules: Parameters<t
 }
 
 async function EmployeesView() {
+  const photo = await photoOf();
   const now = currentDay();
   const [people, teams] = await Promise.all([
     db.user.findMany({
@@ -343,6 +346,7 @@ async function EmployeesView() {
     role: p.role,
     policy: p.policy,
     contract: p._count.documents > 0,
+    photo: photo(p.id),
   }));
 
   return (
@@ -411,7 +415,7 @@ async function EmployeesView() {
                 .map((p) => (
                   <li key={p.id}>
                     <Link href={`/rh/salaries/${p.id}`} className="flex items-center gap-3 py-2 hover:text-brand">
-                      <Avatar name={p.name} size={32} />
+                      <Avatar name={p.name} size={32} photo={photo(p.id)} />
                       <span className="min-w-0 flex-1">
                         <b className="block truncate text-sm">{p.name}</b>
                         <span className="block truncate text-[12px] text-muted">{[p.jobTitle, p.team?.name].filter(Boolean).join(" · ")}</span>
