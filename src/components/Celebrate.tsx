@@ -7,7 +7,7 @@ import { toast } from "./Toaster";
 const KEY = "bms-team-fetes";
 
 /**
- * Fête les bonnes nouvelles une seule fois : congé validé, note de frais remboursée, bravo reçu, anniversaire.
+ * Fête les bonnes nouvelles une seule fois : congé validé, note de frais remboursée, totem reçu, anniversaire.
  * Ce qui a déjà été fêté est retenu dans le navigateur, rien n'est enregistré côté serveur.
  */
 export function Celebrate({ items }: { items: { id: string; text: string }[] }) {

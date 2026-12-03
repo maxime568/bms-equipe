@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { removeKudo, undoTotem } from "@/app/actions";
+import { undoTotem } from "@/app/actions";
 import { ActionButton } from "@/components/ActionForm";
-import { KudoForm } from "@/components/KudoForm";
 import { Mystery } from "@/components/Mystery";
 import { TotemGive } from "@/components/TotemForm";
 import { Avatar, BannerArt } from "@/components/ui";
-import { isHR, requireUser } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
-import { VALUES, valueOf } from "@/lib/kudos";
+import { VALUES } from "@/lib/kudos";
 import { db } from "@/lib/db";
 import { photoOf } from "@/lib/photos";
 import { cleanTitle, today as currentDay, ymd } from "@/lib/rules";
@@ -21,15 +20,12 @@ export default async function TeamLifePage() {
   const user = await requireUser();
   const photo = await photoOf();
   const now = currentDay();
-  const [people, kudos, month] = await Promise.all([
-    db.user.findMany({
-      where: { active: true, OR: [{ endDate: null }, { endDate: { gte: now } }] },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, jobTitle: true, ...FUN_SELECT, team: { select: { name: true } } },
-    }),
-    db.kudo.findMany({ orderBy: { createdAt: "desc" }, take: 60, include: { from: { select: { id: true, name: true } }, to: { select: { id: true, name: true } } } }),
-    db.kudo.count({ where: { createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) } } }),
-  ]);
+  const people = await db.user.findMany({
+    where: { active: true, OR: [{ endDate: null }, { endDate: { gte: now } }] },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, jobTitle: true, ...FUN_SELECT, team: { select: { name: true } } },
+  });
+
 
   const hasFacts = (p: (typeof people)[number]) => FUN_FACTS.some((f) => p[f.key]);
   // Portrait de la semaine : une personne différente chaque semaine, parmi celles qui ont répondu dans leur profil.
@@ -37,9 +33,6 @@ export default async function TeamLifePage() {
   const star = known.length ? known[Math.floor(now.getTime() / (7 * 86_400_000)) % known.length] : null;
   const mine = people.find((p) => p.id === user.id);
   const answered = Boolean(mine && hasFacts(mine));
-  // Anciens bravos sans valeur : ils gardent un libellé neutre.
-  const kindOf = (key: string) => valueOf(key) ?? { label: "Bravo", color: "#ff9838" };
-
   // Totems : pour chaque valeur, les personnes de la dernière remise.
   const awards = await db.totem.findMany({ orderBy: { givenAt: "desc" }, take: 400, select: { value: true, givenAt: true, note: true, to: { select: { id: true, name: true } } } });
   const totems = VALUES.map((v) => {
@@ -62,16 +55,16 @@ export default async function TeamLifePage() {
       <header className="banner rise mb-6 px-6 py-7 md:px-9 md:py-8" data-mood="fete">
         <BannerArt mood="fete" />
         <div className="relative">
-          <p className="mb-1 text-[12.5px] font-medium text-white/65">{month === 0 ? "Aucun bravo ce mois-ci : lance le mouvement" : `${month} bravo${month > 1 ? "s" : ""} ce mois-ci`}</p>
+          <p className="mb-1 text-[12.5px] font-medium text-white/65">Dix valeurs, vécues au quotidien</p>
           <h1 className="h1 !text-white">Vie d'équipe</h1>
-          <p className="mt-1.5 max-w-md text-sm text-white/75">Dis merci, salue un coup de main, fais connaissance avec tes collègues.</p>
+          <p className="mt-1.5 max-w-md text-sm text-white/75">Qui tient les totems en ce moment, et de quoi faire connaissance avec tes collègues.</p>
         </div>
       </header>
 
       <section className="rise mb-6" style={{ "--i": 1 } as React.CSSProperties}>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="h2">Les totems</h2>
-          <p className="text-[13px] text-muted">Dix valeurs, dix totems. Ils sont remis au débrief à celles et ceux qui les incarnent.{admin ? " Toi seul et les autres administrateurs voyez le bouton de remise." : ""}</p>
+          <p className="text-[13px] text-muted">Remis au débrief à celles et ceux qui incarnent une valeur. Non, ce ne sont pas des totems d'immunité.{admin ? " Toi seul et les autres administrateurs voyez le bouton de remise." : ""}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {totems.map((t) => (
@@ -112,13 +105,7 @@ export default async function TeamLifePage() {
         </div>
       </section>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="space-y-6">
-          <section className="card rise p-5" style={{ "--i": 1 } as React.CSSProperties}>
-            <h2 className="h2 mb-3">Dire bravo</h2>
-            <KudoForm people={people.filter((p) => p.id !== user.id).map((p) => ({ id: p.id, name: p.name }))} />
-          </section>
-
+      <div className="grid items-start gap-6 md:grid-cols-2">
           {riddle && options && (
             <section className="card pop rise p-5" style={{ "--i": 2, "--pop": "#7c5cd633" } as React.CSSProperties}>
               <h2 className="eyebrow mb-3">L'inconnu mystère</h2>
@@ -157,40 +144,6 @@ export default async function TeamLifePage() {
               </Link>
             )}
           </section>
-        </div>
-
-        <section className="rise" style={{ "--i": 2 } as React.CSSProperties}>
-          <h2 className="h2 mb-3">Le mur</h2>
-          {kudos.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-line px-6 py-12 text-center text-sm text-muted">Le mur est vide. Le premier bravo, c'est toi qui l'écris ?</div>
-          ) : (
-            <div className="columns-1 gap-4 sm:columns-2 2xl:columns-3">
-              {kudos.map((k) => {
-                const kind = kindOf(k.kind);
-                return (
-                  <article key={k.id} className="card mb-4 break-inside-avoid p-4" style={{ borderTop: `3px solid ${kind.color}` }}>
-                    <div className="flex items-center gap-2.5">
-                      <Avatar name={k.to.name} size={36} photo={photo(k.to.id)} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-bold">{k.to.name}</div>
-                        <div className="text-[12px] font-semibold" style={{ color: kind.color }}>
-                          {kind.label}
-                        </div>
-                      </div>
-                    </div>
-                    {k.message && <p className="mt-3 text-[14px] leading-relaxed">« {k.message} »</p>}
-                    <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-muted">
-                      <span>
-                        {k.from.name}, {ago(k.createdAt)}
-                      </span>
-                      {(k.from.id === user.id || isHR(user)) && <ActionButton action={removeKudo.bind(null, k.id)} label="Retirer" confirm="Retirer ce message du mur ?" className="font-semibold text-muted hover:text-ink hover:underline" />}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
       </div>
     </>
   );

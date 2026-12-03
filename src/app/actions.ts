@@ -654,36 +654,6 @@ export async function importFromFactorial(form: FormData): Promise<Result> {
 }
 
 
-/** Dire bravo ou merci à un collègue. Le message est visible de toute l'équipe ; aucun e-mail ne part. */
-export async function sendKudo(form: FormData): Promise<Result> {
-  const actor = await requireUser();
-  const toId = text(form, "toId");
-  const kind = text(form, "kind");
-  const message = text(form, "message").replace(/\s+/g, " ");
-  if (!KUDO_KINDS.some((k) => k.key === kind)) return fail("Choisis un type de message.");
-  if (toId === actor.id) return fail("On ne se félicite pas soi-même, même si c'est mérité.");
-  if (message.length > 240) return fail("240 caractères au plus.");
-  const to = await db.user.findFirst({ where: { id: toId, active: true }, select: { name: true } });
-  if (!to) return fail("Choisis un collègue.");
-  const sentToday = await db.kudo.count({ where: { fromId: actor.id, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
-  if (sentToday >= 10) return fail("Dix messages par jour au plus : la suite demain.");
-  await db.kudo.create({ data: { fromId: actor.id, toId, kind, message } });
-  refresh();
-  return { ok: true, message: `C'est envoyé à ${to.name.split(" ")[0]}.`, celebrate: true };
-}
-
-/** Retirer un message du mur : son auteur, ou la RH pour modérer. */
-export async function removeKudo(id: string): Promise<Result> {
-  const actor = await requireUser();
-  const kudo = await db.kudo.findUnique({ where: { id }, select: { fromId: true } });
-  if (!kudo) return fail("Message introuvable.");
-  if (kudo.fromId !== actor.id && !isHR(actor)) return fail("Tu ne peux retirer que tes propres messages.");
-  await db.kudo.delete({ where: { id } });
-  if (kudo.fromId !== actor.id) await audit(actor.email, "Message retiré du mur");
-  refresh();
-  return { ok: true, message: "Message retiré." };
-}
-
 /** Remettre le totem d'une valeur à une ou plusieurs personnes. Réservé aux administrateurs (la direction). */
 export async function giveTotem(form: FormData): Promise<Result> {
   const actor = await requireUser(["ADMIN"]);

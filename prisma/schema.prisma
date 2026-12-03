@@ -307,7 +307,7 @@ model AuditLog {
   @@index([createdAt])
 }
 
-/// Un bravo ou un merci adressé à un collègue, visible de toute l'équipe.
+/// Bravo entre collègues. Le mur a été retiré de l'interface ; la table est conservée, sans usage pour l'instant.
 model Kudo {
   id        String   @id @default(cuid())
   fromId    String
