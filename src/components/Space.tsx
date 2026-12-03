@@ -22,8 +22,13 @@ import { loadContext } from "@/lib/settings";
  * `viewer` est la personne qui regarde. Quand la RH ouvre l'espace de quelqu'un d'autre,
  * elle voit exactement ce que voit le salarié, sans pouvoir agir à sa place depuis cet écran.
  */
-export async function Space({ user, viewer, annee, basePath }: { user: User; viewer: User; annee?: string; basePath: string }) {
+/**
+ * L'espace d'une personne. « accueil » : la vie de l'équipe du jour et un résumé de ses compteurs.
+ * « conges » : ses compteurs, son agenda de l'année et ses demandes. La RH qui regarde l'espace de quelqu'un voit la partie congés.
+ */
+export async function Space({ user, viewer, annee, basePath, part = "conges" }: { user: User; viewer: User; annee?: string; basePath: string; part?: "accueil" | "conges" }) {
   const readOnly = viewer.id !== user.id;
+  const home = part === "accueil" && !readOnly;
   const photo = await photoOf();
   const now = currentDay();
   const year = /^\d{4}$/.test(annee ?? "") ? Number(annee) : now.getUTCFullYear();
@@ -201,7 +206,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
 
   return (
     <>
-      {party.length > 0 && <Celebrate items={party} />}
+      {home && party.length > 0 && <Celebrate items={party} />}
       <header className="banner rise mb-6 px-6 py-7 md:px-9 md:py-9" data-mood={mood}>
         <BannerArt mood={mood} />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
@@ -211,7 +216,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
             </div>
             <div className="min-w-0">
               <p className="mb-1 text-[12.5px] font-medium text-white/65 first-letter:uppercase">{readOnly ? `Tu vois l'espace de ${user.name}, tel qu'il s'affiche pour lui ou elle` : formatRange(now, now)}</p>
-              <h1 className="h1 !text-white">{readOnly ? user.name : `${hello} ${firstName}`}</h1>
+              <h1 className="h1 !text-white">{readOnly ? user.name : home ? `${hello} ${firstName}` : "Mes congés et absences"}</h1>
               <p className="mt-1.5 text-sm text-white/75">
                 {next ? (
                   <>
@@ -232,7 +237,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </div>
       </header>
 
-      {!readOnly && (
+      {home && (
         <section className="rise mb-6" style={{ "--i": 4 } as React.CSSProperties}>
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <h2 className="h2">Aujourd'hui chez BMS</h2>
@@ -368,7 +373,13 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </section>
       </div>
 
-      {(around.length > 0 || !readOnly) && (
+      {home && (
+        <Link href="/conges" className="rise -mt-2 mb-6 block text-right text-[13px] font-semibold text-brand hover:underline">
+          Voir mon agenda et mes demandes ›
+        </Link>
+      )}
+
+      {(readOnly ? around.length > 0 : home) && (
         <div className="rise mb-6 flex flex-wrap gap-3" style={{ "--i": 4 } as React.CSSProperties}>
           {around.length > 0 && (
             <div className="card flex items-center gap-3 px-4 py-3">
@@ -418,6 +429,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </div>
       )}
 
+      {!home && (
       <div className="flex flex-col gap-6">
         <div className="order-2 grid items-start gap-6 md:grid-cols-2">
           <section className="card rise p-5 md:p-6" style={{ "--i": 4 } as React.CSSProperties}>
@@ -518,6 +530,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           <YearCalendar key={year} year={year} marks={marks} holidays={ctx.holidayNames} today={ymd(now)} lastWednesdayOff={ctx.rules.lastWednesdayOff} />
         </section>
       </div>
+      )}
     </>
   );
 }

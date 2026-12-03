@@ -43,9 +43,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const items: NavItem[] = [
     {
       href: "/",
-      label: "Mon espace",
+      label: "Accueil",
       short: "Accueil",
       icon: "home",
+      section: "Moi",
+    },
+    {
+      href: "/conges",
+      label: "Congés et absences",
+      short: "Congés",
+      icon: "calendar",
       section: "Moi",
     },
     ...(validates

@@ -66,6 +66,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   // Cinq onglets au plus sur téléphone : quand il y en a davantage, l'organigramme reste accessible sur ordinateur.
   if (items.length > 5) items = items.filter((item) => item.href !== "/organigramme" && item.href !== "/vie-equipe");
+  if (items.length > 5) items = items.filter((item) => item.href !== "/calendrier");
   return (
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-line bg-white/95 px-1 pt-1.5 backdrop-blur-md md:hidden">
       {items.slice(0, 5).map((item) => {

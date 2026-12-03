@@ -47,6 +47,8 @@ async function pose(page, { type, first, last, file, months = 2 }) {
   const counted = await pose(lea, { type: "Congés payés", first: 1, last: 5 });
   check(counted.trim() === "4", `semaine avec un jour férié : ${counted.trim()} jours décomptés (attendu 4)`);
   await lea.waitForTimeout(800);
+  // Les demandes se lisent dans « Congés et absences », plus sur l'accueil.
+  await lea.goto(`${BASE}/conges`);
   check(await lea.getByText("Du 1er février au 5 février 2027").first().isVisible(), "la demande apparaît dans « À venir », en attente");
 
   // 2. Son manager la voit et l'approuve.
