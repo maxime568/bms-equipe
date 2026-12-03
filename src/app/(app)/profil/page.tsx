@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { PhotoForm } from "@/components/PhotoForm";
 import { photoOf } from "@/lib/photos";
 import { saveProfile } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { DocumentList } from "@/components/DocumentList";
 import { Avatar, BannerArt } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { isHR, requireUser } from "@/lib/auth";
 import { FUN_FACTS } from "@/lib/fun";
 import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
@@ -115,7 +116,13 @@ export default async function ProfilePage() {
                 </dd>
               </div>
             </dl>
-            <p className="mt-3 text-[13px] text-muted">Une erreur ? Ces informations sont tenues par la RH : écris-lui.</p>
+            {isHR(user) ? (
+              <Link href={`/rh/salaries/${user.id}`} className="mt-3 inline-block text-[13px] font-semibold text-brand hover:underline">
+                Modifier mon poste, mon équipe ou mon manager
+              </Link>
+            ) : (
+              <p className="mt-3 text-[13px] text-muted">Une erreur ? Ces informations sont tenues par la RH : écris-lui.</p>
+            )}
           </section>
 
           <section className="card rise p-5 md:p-6" style={{ "--i": 2 } as React.CSSProperties}>
