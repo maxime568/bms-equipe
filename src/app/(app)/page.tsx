@@ -1,7 +1,8 @@
 import { Space } from "@/components/Space";
 import { requireUser } from "@/lib/auth";
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ annee?: string }> }) {
+/** Accueil : toujours sur l'année en cours (le choix de l'année se fait dans « Congés et absences »). */
+export default async function HomePage() {
   const user = await requireUser();
-  return <Space user={user} viewer={user} annee={(await searchParams).annee} basePath="/" part="accueil" />;
+  return <Space user={user} viewer={user} basePath="/" part="accueil" />;
 }

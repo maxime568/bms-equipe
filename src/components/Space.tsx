@@ -154,8 +154,8 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
     if (date < now) date = utc(now.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate());
     return { date, inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000) };
   };
-  const when = (n: number, date: Date) => (n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `le ${formatDate(date, false)}`);
   const news: { today: boolean; icon: "cake" | "check" | "inbox"; title: string; text: string }[] = [];
+  const jubilees: { id: string; name: string; date: Date; inDays: number; years: number }[] = [];
   const arrivals: { id: string; name: string; team: string; date: Date; first: boolean }[] = [];
   for (const c of colleagues) {
     const since = Math.round((now.getTime() - c.startDate!.getTime()) / 86_400_000);
@@ -165,7 +165,8 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
     else {
       const { date, inDays } = inDaysOf(c.startDate!);
       const years = date.getUTCFullYear() - c.startDate!.getUTCFullYear();
-      if (inDays <= 7 && years >= 1) news.push({ today: inDays === 0, icon: "check", title: `${c.name} fête ses ${years} an${years > 1 ? "s" : ""} chez BMS ${when(inDays, date)}`, text: years >= 5 ? "Un pilier de la maison." : "Bravo pour le chemin parcouru." });
+      // Les anniversaires d'ancienneté ont leur carte, à côté des anniversaires.
+      if (inDays <= 14 && years >= 1) jubilees.push({ id: c.id, name: c.name, date, inDays, years });
     }
   }
   if (user.startDate) {
@@ -278,8 +279,8 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
                 <div className="mt-2 w-full truncate rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted">{a.team ? `Équipe ${a.team}` : "Nouvelle recrue"}</div>
               </div>
             ))}
-            {birthdays.map((b) => (
-              <div key={b.id} className={`card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center ${b.inDays === 0 ? "bday" : ""}`}>
+            {[...birthdays.map((b) => ({ ...b, years: 0 })), ...jubilees].sort((x, y) => x.inDays - y.inDays).slice(0, 12).map((b) => (
+              <div key={`${b.id}-${b.years}`} className={`card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center ${b.inDays === 0 ? "bday" : ""}`}>
                 {b.inDays === 0 && (
                   <span className="bday-confetti" aria-hidden="true">
                     {[8, 22, 38, 55, 70, 86].map((left, i) => (
@@ -287,12 +288,12 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
                     ))}
                   </span>
                 )}
-                <div className="absolute inset-x-0 top-0 h-14" style={{ background: b.inDays === 0 ? "linear-gradient(120deg, #ffd9b0, #ffc2d1)" : "linear-gradient(120deg, #f1ecfb, #e3f5f2)" }} />
+                <div className="absolute inset-x-0 top-0 h-14" style={{ background: b.inDays === 0 ? "linear-gradient(120deg, #ffd9b0, #ffc2d1)" : b.years ? "linear-gradient(120deg, #fff0c9, #ffe1cf)" : "linear-gradient(120deg, #f1ecfb, #e3f5f2)" }} />
                 <div className="relative rounded-full ring-4 ring-white">
                   <Avatar name={b.name} size={64} photo={photo(b.id)} />
                 </div>
                 <div className="mt-2 w-full truncate text-[13.5px] font-bold">{b.name}</div>
-                <div className={`text-[12.5px] ${b.inDays === 0 ? "font-semibold text-[#a85a0b]" : "text-muted"}`}>{b.inDays === 0 ? "C'est aujourd'hui ! 🎂" : b.inDays === 1 ? "Anniversaire demain 🎂" : "Anniversaire 🎂"}</div>
+                <div className={`text-[12.5px] ${b.inDays === 0 ? "font-semibold text-[#a85a0b]" : "text-muted"}`}>{b.years ? `${b.years} an${b.years > 1 ? "s" : ""} chez BMS${b.inDays === 0 ? " aujourd'hui !" : b.inDays === 1 ? " demain" : ""} 🎉` : b.inDays === 0 ? "C'est aujourd'hui ! 🎂" : b.inDays === 1 ? "Anniversaire demain 🎂" : "Anniversaire 🎂"}</div>
                 <div className="mt-2 rounded-lg border border-line px-2.5 py-1 text-center leading-none">
                   <span className="block text-[10px] font-bold text-hibiscus uppercase">{b.date.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
                   <span className="text-[15px] font-bold">{b.date.getUTCDate()}</span>
