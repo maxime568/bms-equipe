@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { undoTotem } from "@/app/actions";
+import { guessWho, undoTotem } from "@/app/actions";
 import { ActionButton } from "@/components/ActionForm";
 import { Mystery } from "@/components/Mystery";
 import { TotemGive } from "@/components/TotemForm";
@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
 import { VALUES } from "@/lib/kudos";
 import { db } from "@/lib/db";
+import { roundFor, weekOf } from "@/lib/guess";
 import { photoOf } from "@/lib/photos";
 import { cleanTitle, today as currentDay, ymd } from "@/lib/rules";
 
@@ -28,9 +29,26 @@ export default async function TeamLifePage() {
 
 
   const hasFacts = (p: (typeof people)[number]) => FUN_FACTS.some((f) => p[f.key]);
-  // Portrait de la semaine : une personne différente chaque semaine, parmi celles qui ont répondu dans leur profil.
-  const known = people.filter(hasFacts).sort((a, b) => a.id.localeCompare(b.id));
-  const star = known.length ? known[Math.floor(now.getTime() / (7 * 86_400_000)) % known.length] : null;
+  // Devine qui ? Le portrait mystère de la semaine, la réponse de la semaine passée et les meilleurs détectives.
+  const week = weekOf(now);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const round = await roundFor(week, people.map((p) => ({ id: p.id, hasFacts: hasFacts(p) })));
+  const star = round ? byId.get(round.starId) : undefined;
+  const choices = round && star ? round.options.map((id) => byId.get(id)).filter((p) => p !== undefined) : [];
+  const [myGuess, bets, pastRounds, pastGuesses] = await Promise.all([
+    db.guess.findUnique({ where: { week_userId: { week, userId: user.id } } }),
+    db.guess.count({ where: { week } }),
+    db.guessRound.findMany({ where: { week: { lt: week } }, orderBy: { week: "desc" }, take: 60 }),
+    db.guess.findMany({ where: { week: { lt: week, gte: week - 60 } }, select: { week: true, userId: true, pickId: true } }),
+  ]);
+  const answers = new Map(pastRounds.map((r) => [r.week, r.starId]));
+  const last = pastRounds[0]?.week === week - 1 ? pastRounds[0] : null;
+  const lastStar = last ? byId.get(last.starId) : undefined;
+  const lastGuesses = pastGuesses.filter((g) => g.week === week - 1);
+  const winners = lastGuesses.filter((g) => g.pickId === last?.starId).map((g) => byId.get(g.userId)).filter((p) => p !== undefined);
+  const scores = new Map<string, number>();
+  for (const g of pastGuesses) if (answers.get(g.week) === g.pickId && byId.has(g.userId)) scores.set(g.userId, (scores.get(g.userId) ?? 0) + 1);
+  const podium = [...scores].sort((x, y) => y[1] - x[1] || byId.get(x[0])!.name.localeCompare(byId.get(y[0])!.name)).slice(0, 3);
   const mine = people.find((p) => p.id === user.id);
   const answered = Boolean(mine && hasFacts(mine));
   // Totems : pour chaque valeur, les personnes de la dernière remise.
@@ -114,17 +132,10 @@ export default async function TeamLifePage() {
           )}
 
           <section className="card pop rise p-5" style={{ "--i": 2, "--pop": "#ff983855" } as React.CSSProperties}>
-            <h2 className="eyebrow mb-3">Portrait de la semaine</h2>
-            {star ? (
+            <h2 className="eyebrow mb-3">Devine qui ? · le portrait de la semaine</h2>
+            {star && choices.length >= 2 ? (
               <>
-                <div className="flex items-center gap-3">
-                  <Avatar name={star.name} size={52} photo={photo(star.id)} />
-                  <div className="min-w-0">
-                    <div className="truncate text-[15px] font-bold">{star.name}</div>
-                    <div className="truncate text-[12.5px] text-muted">{[cleanTitle(star.jobTitle), star.team?.name].filter(Boolean).join(" · ")}</div>
-                  </div>
-                </div>
-                <dl className="mt-4 space-y-2.5 text-[13.5px]">
+                <dl className="space-y-2.5 text-[13.5px]">
                   {FUN_FACTS.map((f) => [f.theirs, star[f.key]])
                     .filter(([, value]) => value)
                     .map(([label, value]) => (
@@ -134,13 +145,49 @@ export default async function TeamLifePage() {
                       </div>
                     ))}
                 </dl>
+                {star.id === user.id ? (
+                  <p className="mt-4 rounded-xl bg-brand-soft px-3 py-2.5 text-[13px] font-semibold">C'est toi le portrait mystère cette semaine. Chut ! {bets > 0 ? `${bets} pari${bets > 1 ? "s" : ""} déjà posé${bets > 1 ? "s" : ""}.` : ""}</p>
+                ) : myGuess ? (
+                  <p className="mt-4 rounded-xl bg-brand-soft px-3 py-2.5 text-[13px]">
+                    Tu as parié sur <b>{byId.get(myGuess.pickId)?.name ?? "quelqu'un"}</b>. Réponse lundi, pas de triche d'ici là. {bets > 1 ? `${bets} paris posés.` : ""}
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-4 mb-2 text-[13px] text-muted">Qui est-ce ? Un seul pari, réponse lundi.</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {choices.map((c) => (
+                        <ActionButton key={c.id} action={guessWho.bind(null, c.id)} label={c.name} className="rounded-xl border-2 border-line bg-white px-3 py-2 text-left text-[13px] font-semibold transition-all hover:border-brand hover:bg-brand-soft" />
+                      ))}
+                    </div>
+                  </>
+                )}
               </>
             ) : (
-              <p className="text-sm text-muted">Personne n'a encore répondu. Sois le premier portrait.</p>
+              <p className="text-sm text-muted">Pas encore de portrait mystère : il faut que quelques personnes racontent leurs faits insolites.</p>
+            )}
+            {last && lastStar && (
+              <div className="mt-4 border-t border-line pt-4">
+                <p className="mb-2 text-[12px] text-muted">La semaine dernière, c'était</p>
+                <div className="flex items-center gap-3">
+                  <Avatar name={lastStar.name} size={40} photo={photo(lastStar.id)} />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold">{lastStar.name}</div>
+                    <div className="truncate text-[12px] text-muted">{[cleanTitle(lastStar.jobTitle), lastStar.team?.name].filter(Boolean).join(" · ")}</div>
+                  </div>
+                </div>
+                <p className="mt-2 text-[13px]">
+                  {lastGuesses.length === 0 ? "Personne n'avait parié." : winners.length === 0 ? `Personne n'a trouvé, sur ${lastGuesses.length} pari${lastGuesses.length > 1 ? "s" : ""}. Bien caché !` : <>Bravo à <b>{winners.map((w) => w.name.split(" ")[0]).join(", ")}</b> ({winners.length} sur {lastGuesses.length}).</>}
+                </p>
+              </div>
+            )}
+            {podium.length > 0 && (
+              <p className="mt-3 text-[12.5px] text-muted">
+                Meilleurs détectives : {podium.map(([id, n]) => `${byId.get(id)!.name.split(" ")[0]} (${n})`).join(", ")}
+              </p>
             )}
             {!answered && (
               <Link href="/profil" className="mt-4 block text-[13px] font-semibold text-brand hover:underline">
-                Raconter quelques faits insolites dans mon profil
+                Raconter mes faits insolites pour être un prochain portrait mystère
               </Link>
             )}
           </section>

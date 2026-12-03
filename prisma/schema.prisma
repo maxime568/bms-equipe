@@ -339,3 +339,21 @@ model Totem {
   @@index([value, givenAt])
   @@index([toId])
 }
+
+/// « Devine qui ? » : le portrait mystère d'une semaine. Figé à la première visite, pour que la réponse ne change plus.
+model GuessRound {
+  week      Int      @id
+  starId    String
+  options   String[]
+  createdAt DateTime @default(now())
+}
+
+/// Le pari d'une personne pour une semaine : un seul, non modifiable.
+model Guess {
+  week      Int
+  userId    String
+  pickId    String
+  createdAt DateTime @default(now())
+
+  @@id([week, userId])
+}

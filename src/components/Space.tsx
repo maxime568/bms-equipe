@@ -95,6 +95,17 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
       label: r.type.counter === "TELETRAVAIL" ? "Télétravail" : (await canSeeDetails(user, r.user.id)) ? r.type.name : "Absent·e",
     })),
   );
+  // Aujourd'hui chez BMS : tout le monde voit qui est absent ou en télétravail, sans le motif (comme dans l'organigramme).
+  const everyoneOut = readOnly
+    ? []
+    : await db.leaveRequest.findMany({
+        where: { status: "APPROUVEE", startDate: { lte: now }, endDate: { gte: now }, user: { active: true } },
+        select: { user: { select: { id: true, name: true } }, type: { select: { counter: true } } },
+        orderBy: { user: { name: "asc" } },
+      });
+  const unique = (rows: typeof everyoneOut) => [...new Map(rows.map((r) => [r.user.id, r.user])).values()];
+  const absent = unique(everyoneOut.filter((r) => r.type.counter !== "TELETRAVAIL"));
+  const remote = unique(everyoneOut.filter((r) => r.type.counter === "TELETRAVAIL")).filter((p) => !absent.some((a) => a.id === p.id));
   const birthdays = (
     await db.user.findMany({
       where: {
@@ -104,19 +115,20 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         birthDate: { not: null },
         id: { not: user.id },
       },
-      select: { name: true, birthDate: true },
+      select: { id: true, name: true, birthDate: true },
     })
   )
     .map((p) => {
       let date = utc(now.getUTCFullYear(), p.birthDate!.getUTCMonth(), p.birthDate!.getUTCDate());
       if (date < now) date = utc(now.getUTCFullYear() + 1, p.birthDate!.getUTCMonth(), p.birthDate!.getUTCDate());
       return {
+        id: p.id,
         name: p.name,
         date,
         inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000),
       };
     })
-    .filter((b) => b.inDays <= 7)
+    .filter((b) => b.inDays <= 14)
     .sort((a, b) => a.inDays - b.inDays)
     .slice(0, 8);
   // Le bandeau suit le moment : anniversaire, veille de congés, sinon l'heure qu'il est à Maurice.
@@ -289,6 +301,57 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </section>
       </div>
 
+      {!readOnly && (
+        <section className="rise mb-6" style={{ "--i": 4 } as React.CSSProperties}>
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className="h2">Aujourd'hui chez BMS</h2>
+            {!user.birthDate && (
+              <Link href="/profil" className="text-[13px] font-semibold text-brand hover:underline">
+                Renseigner mon anniversaire
+              </Link>
+            )}
+          </div>
+          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+            <Link href="/calendrier" className="card lift flex min-w-[250px] flex-1 flex-col p-4">
+              <span className="text-[13px] font-semibold">Congés et absences</span>
+              <div className="mt-2 flex items-end gap-5">
+                <div>
+                  <span className="display text-3xl">{absent.length}</span>
+                  <span className="block text-[12.5px] text-muted">absent{absent.length > 1 ? "s" : ""}</span>
+                </div>
+                <div>
+                  <span className="display text-3xl text-[#7c5cd6]">{remote.length}</span>
+                  <span className="block text-[12.5px] text-muted">en télétravail</span>
+                </div>
+              </div>
+              <div className="mt-3 flex min-h-8 -space-x-2">
+                {[...absent, ...remote].slice(0, 9).map((p) => (
+                  <span key={p.id} className="rounded-full ring-2 ring-white" title={`${p.name} · ${absent.some((a) => a.id === p.id) ? "absent·e" : "télétravail"}`}>
+                    <Avatar name={p.name} size={32} photo={photo(p.id)} />
+                  </span>
+                ))}
+                {absent.length + remote.length > 9 && <span className="flex size-8 items-center justify-center rounded-full bg-page text-[11px] font-semibold text-muted ring-2 ring-white">+{absent.length + remote.length - 9}</span>}
+                {absent.length + remote.length === 0 && <span className="self-center text-[12.5px] text-muted">Tout le monde est là.</span>}
+              </div>
+            </Link>
+            {birthdays.map((b) => (
+              <div key={b.id} className="card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center">
+                <div className="absolute inset-x-0 top-0 h-14" style={{ background: b.inDays === 0 ? "linear-gradient(120deg, #ffd9b0, #ffc2d1)" : "linear-gradient(120deg, #f1ecfb, #e3f5f2)" }} />
+                <div className="relative rounded-full ring-4 ring-white">
+                  <Avatar name={b.name} size={64} photo={photo(b.id)} />
+                </div>
+                <div className="mt-2 w-full truncate text-[13.5px] font-bold">{b.name}</div>
+                <div className="text-[12.5px] text-muted">{b.inDays === 0 ? "Anniversaire aujourd'hui 🎂" : b.inDays === 1 ? "Anniversaire demain 🎂" : "Anniversaire 🎂"}</div>
+                <div className="mt-2 rounded-lg border border-line px-2.5 py-1 text-center leading-none">
+                  <span className="block text-[10px] font-bold text-hibiscus uppercase">{b.date.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
+                  <span className="text-[15px] font-bold">{b.date.getUTCDate()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {(around.length > 0 || !readOnly) && (
         <div className="rise mb-6 flex flex-wrap gap-3" style={{ "--i": 4 } as React.CSSProperties}>
           {around.length > 0 && (
@@ -315,22 +378,6 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
                 <span className="mb-0.5 block text-[11px] font-semibold tracking-wide text-[#a85a0b] uppercase">À la une</span>
                 <b>{headline.title}</b>
                 <span className="block text-muted">{headline.text}</span>
-              </div>
-            </div>
-          )}
-          {!readOnly && (
-            <div className="card flex items-center gap-3 px-4 py-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-page text-muted">
-                <Glyph name="cake" size={18} />
-              </span>
-              <div className="text-[13px] leading-tight">
-                <b>Anniversaires de la semaine</b>
-                {birthdays.length > 0 ? <span className="block text-muted">{birthdays.map((b) => `${b.name} (${b.inDays === 0 ? "aujourd'hui !" : b.inDays === 1 ? "demain" : formatDate(b.date, false)})`).join(", ")}</span> : <span className="block text-muted">Aucun dans les 7 jours.</span>}
-                {!user.birthDate && (
-                  <Link href="/profil" className="mt-0.5 block font-semibold text-brand hover:underline">
-                    Renseigner le mien
-                  </Link>
-                )}
               </div>
             </div>
           )}

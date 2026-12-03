@@ -14,6 +14,7 @@ import { addDays, countDays, formatDate, formatDays, formatRange, parseYmd, toda
 import { MAX_PHOTO_SIZE, TEAM_PAGE_URL, matchPortrait, parseTeamPage, sniffImage, type Candidate } from "@/lib/photos";
 import { FUN_FACTS } from "@/lib/fun";
 import { KUDO_KINDS } from "@/lib/kudos";
+import { weekOf } from "@/lib/guess";
 import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
 
 export type Result = { ok: true; message?: string; celebrate?: boolean } | { ok: false; error: string };
@@ -720,4 +721,18 @@ export async function undoTotem(value: string): Promise<Result> {
   await audit(actor.email, "Remise de totem annulée", KUDO_KINDS.find((v) => v.key === value)?.label ?? value);
   refresh();
   return { ok: true, message: "Dernière remise annulée." };
+}
+
+/** « Devine qui ? » : un seul pari par personne et par semaine, sur l'un des quatre noms proposés. */
+export async function guessWho(pickId: string): Promise<Result> {
+  const actor = await requireUser();
+  if (typeof pickId !== "string") return fail("Choisis un nom.");
+  const week = weekOf(today());
+  const round = await db.guessRound.findUnique({ where: { week } });
+  if (!round || !round.options.includes(pickId)) return fail("Ce portrait n'est plus en jeu : recharge la page.");
+  if (round.starId === actor.id) return fail("C'est toi le portrait mystère : pas de pari cette semaine.");
+  if (await db.guess.findUnique({ where: { week_userId: { week, userId: actor.id } } })) return fail("Tu as déjà parié cette semaine.");
+  await db.guess.create({ data: { week, userId: actor.id, pickId } });
+  refresh();
+  return { ok: true, message: "Pari enregistré. Réponse lundi !" };
 }
