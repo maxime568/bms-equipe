@@ -1,7 +1,6 @@
 import { saveProfile } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { DocumentList } from "@/components/DocumentList";
-import { Gauge } from "@/components/Gauge";
 import { Avatar } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { unseal } from "@/lib/crypto";
@@ -63,28 +62,23 @@ export default async function ProfilePage() {
 
   return (
     <>
-      <section className="hero rise relative mb-6 overflow-hidden rounded-[32px] px-6 py-8 text-white md:px-10">
-        <span className="blob -top-10 right-16 size-56 bg-hibiscus" />
-        <span className="blob -bottom-16 left-1/2 size-64 bg-lagoon" style={{ animationDelay: "-8s", opacity: 0.35 }} />
-        <div className="relative flex flex-wrap items-center gap-5">
-          <span className="rounded-full ring-4 ring-white/25">
-            <Avatar name={user.name} size={84} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[40px] leading-none text-white md:text-[52px]">{user.name}</h1>
-            <p className="mt-2 text-white/80">
-              {[user.jobTitle, team?.name].filter(Boolean).join(" · ")} · {user.email}
-            </p>
+      <section className="card rise mb-6 flex flex-wrap items-center gap-5 p-5 md:p-6">
+        <Avatar name={user.name} size={72} />
+        <div className="min-w-0 flex-1">
+          <h1 className="h1">{user.name}</h1>
+          <p className="mt-1.5 text-sm text-muted">
+            {[user.jobTitle, team?.name].filter(Boolean).join(" · ")} · {user.email}
+          </p>
+        </div>
+        <div className="w-full sm:w-56">
+          <div className="flex items-baseline justify-between text-[13px]">
+            <b className="font-semibold">{completion === 100 ? "Profil complet" : "Profil à compléter"}</b>
+            <span className="text-muted">{completion} %</span>
           </div>
-          <div className="flex items-center gap-3 rounded-3xl bg-white/10 px-4 py-3 backdrop-blur">
-            <Gauge value={completion} total={100} color="#ff9838" size={64}>
-              <span className="text-[13px] font-bold">{completion}%</span>
-            </Gauge>
-            <div className="text-[13px] leading-tight">
-              <b>{completion === 100 ? "Profil complet" : "Profil à compléter"}</b>
-              <span className="block text-white/70">{completion === 100 ? "Merci !" : "Quelques champs ci-dessous"}</span>
-            </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eeebf2]">
+            <div className="h-full rounded-full bg-brand" style={{ width: `${completion}%` }} />
           </div>
+          <p className="mt-1.5 text-[12px] text-muted">{completion === 100 ? "Merci !" : "Quelques champs ci-dessous."}</p>
         </div>
       </section>
 
