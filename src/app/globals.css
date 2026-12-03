@@ -556,3 +556,49 @@ button.day:hover {
     animation: none;
   }
 }
+
+/* Carte d'anniversaire du jour : cadre doré qui respire et quelques confettis qui tombent. */
+.bday {
+  border-color: #ffb866;
+  box-shadow: 0 0 0 2px #ffb86655, 0 10px 28px -12px #ff983899;
+  animation: bday-glow 2.4s ease-in-out infinite;
+}
+.bday-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bday-confetti i {
+  position: absolute;
+  top: -10px;
+  width: 6px;
+  height: 9px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: bday-fall 2.8s linear infinite;
+}
+@keyframes bday-glow {
+  50% {
+    box-shadow: 0 0 0 4px #ffb86640, 0 14px 34px -10px #ff9838cc;
+  }
+}
+@keyframes bday-fall {
+  0% {
+    transform: translateY(0) rotate(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(210px) rotate(320deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bday,
+  .bday-confetti i {
+    animation: none;
+  }
+}

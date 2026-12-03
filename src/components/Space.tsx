@@ -151,7 +151,6 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   };
   const when = (n: number, date: Date) => (n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `le ${formatDate(date, false)}`);
   const news: { today: boolean; icon: "cake" | "check" | "inbox"; title: string; text: string }[] = [];
-  for (const b of birthdays.filter((b) => b.inDays <= 1)) news.push({ today: b.inDays === 0, icon: "cake", title: `C'est l'anniversaire de ${b.name.split(" ")[0]} ${when(b.inDays, b.date)}`, text: "Un petit message lui fera plaisir." });
   for (const c of colleagues) {
     const since = Math.round((now.getTime() - c.startDate!.getTime()) / 86_400_000);
     if (since >= 0 && since <= 30) news.push({ today: since === 0, icon: "inbox", title: `${c.name} a rejoint BMS`, text: `${c.team?.name ? `Équipe ${c.team.name}. ` : ""}${since === 0 ? "C'est son premier jour : bienvenue !" : `Arrivée le ${formatDate(c.startDate!, false)}.`}`.trim() });
@@ -231,6 +230,61 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </div>
       </header>
 
+      {!readOnly && (
+        <section className="rise mb-6" style={{ "--i": 4 } as React.CSSProperties}>
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className="h2">Aujourd'hui chez BMS</h2>
+            {!user.birthDate && (
+              <Link href="/profil" className="text-[13px] font-semibold text-brand hover:underline">
+                Renseigner mon anniversaire
+              </Link>
+            )}
+          </div>
+          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+            {[
+              { title: "Off aujourd'hui", people: absent, color: "text-ink", empty: "Personne en congé ou absent." },
+              { title: "En télétravail aujourd'hui", people: remote, color: "text-[#7c5cd6]", empty: "Personne en télétravail." },
+            ].map((box) => (
+              <Link key={box.title} href="/calendrier" className="card lift flex min-w-[220px] flex-1 flex-col p-4">
+                <span className="text-[13px] font-semibold">{box.title}</span>
+                <span className={`display mt-1 text-3xl ${box.color}`}>{box.people.length}</span>
+                <div className="mt-2 flex min-h-8 -space-x-2">
+                  {box.people.slice(0, 8).map((p) => (
+                    <span key={p.id} className="rounded-full ring-2 ring-white" title={p.name}>
+                      <Avatar name={p.name} size={32} photo={photo(p.id)} />
+                    </span>
+                  ))}
+                  {box.people.length > 8 && <span className="flex size-8 items-center justify-center rounded-full bg-page text-[11px] font-semibold text-muted ring-2 ring-white">+{box.people.length - 8}</span>}
+                  {box.people.length === 0 && <span className="self-center text-[12.5px] text-muted">{box.empty}</span>}
+                </div>
+                {box.people.length > 0 && <span className="mt-2 truncate text-[12.5px] text-muted">{box.people.map((p) => p.name.split(" ")[0]).join(", ")}</span>}
+              </Link>
+            ))}
+            {birthdays.map((b) => (
+              <div key={b.id} className={`card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center ${b.inDays === 0 ? "bday" : ""}`}>
+                {b.inDays === 0 && (
+                  <span className="bday-confetti" aria-hidden="true">
+                    {[8, 22, 38, 55, 70, 86].map((left, i) => (
+                      <i key={left} style={{ left: `${left}%`, animationDelay: `${i * 0.45}s`, background: ["#ff9838", "#ee4c74", "#0fa89b", "#7c5cd6"][i % 4] }} />
+                    ))}
+                  </span>
+                )}
+                <div className="absolute inset-x-0 top-0 h-14" style={{ background: b.inDays === 0 ? "linear-gradient(120deg, #ffd9b0, #ffc2d1)" : "linear-gradient(120deg, #f1ecfb, #e3f5f2)" }} />
+                <div className="relative rounded-full ring-4 ring-white">
+                  <Avatar name={b.name} size={64} photo={photo(b.id)} />
+                </div>
+                <div className="mt-2 w-full truncate text-[13.5px] font-bold">{b.name}</div>
+                <div className={`text-[12.5px] ${b.inDays === 0 ? "font-semibold text-[#a85a0b]" : "text-muted"}`}>{b.inDays === 0 ? "C'est aujourd'hui ! 🎂" : b.inDays === 1 ? "Anniversaire demain 🎂" : "Anniversaire 🎂"}</div>
+                <div className="mt-2 rounded-lg border border-line px-2.5 py-1 text-center leading-none">
+                  <span className="block text-[10px] font-bold text-hibiscus uppercase">{b.date.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
+                  <span className="text-[15px] font-bold">{b.date.getUTCDate()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <section className="card pop rise p-5" style={{ "--i": 1, "--pop": "#0fa89b33" } as React.CSSProperties}>
           <div className="flex items-center justify-between">
@@ -300,54 +354,6 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
           )}
         </section>
       </div>
-
-      {!readOnly && (
-        <section className="rise mb-6" style={{ "--i": 4 } as React.CSSProperties}>
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="h2">Aujourd'hui chez BMS</h2>
-            {!user.birthDate && (
-              <Link href="/profil" className="text-[13px] font-semibold text-brand hover:underline">
-                Renseigner mon anniversaire
-              </Link>
-            )}
-          </div>
-          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-            {[
-              { title: "Off aujourd'hui", people: absent, color: "text-ink", empty: "Personne en congé ou absent." },
-              { title: "En télétravail aujourd'hui", people: remote, color: "text-[#7c5cd6]", empty: "Personne en télétravail." },
-            ].map((box) => (
-              <Link key={box.title} href="/calendrier" className="card lift flex min-w-[220px] flex-1 flex-col p-4">
-                <span className="text-[13px] font-semibold">{box.title}</span>
-                <span className={`display mt-1 text-3xl ${box.color}`}>{box.people.length}</span>
-                <div className="mt-2 flex min-h-8 -space-x-2">
-                  {box.people.slice(0, 8).map((p) => (
-                    <span key={p.id} className="rounded-full ring-2 ring-white" title={p.name}>
-                      <Avatar name={p.name} size={32} photo={photo(p.id)} />
-                    </span>
-                  ))}
-                  {box.people.length > 8 && <span className="flex size-8 items-center justify-center rounded-full bg-page text-[11px] font-semibold text-muted ring-2 ring-white">+{box.people.length - 8}</span>}
-                  {box.people.length === 0 && <span className="self-center text-[12.5px] text-muted">{box.empty}</span>}
-                </div>
-                {box.people.length > 0 && <span className="mt-2 truncate text-[12.5px] text-muted">{box.people.map((p) => p.name.split(" ")[0]).join(", ")}</span>}
-              </Link>
-            ))}
-            {birthdays.map((b) => (
-              <div key={b.id} className="card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center">
-                <div className="absolute inset-x-0 top-0 h-14" style={{ background: b.inDays === 0 ? "linear-gradient(120deg, #ffd9b0, #ffc2d1)" : "linear-gradient(120deg, #f1ecfb, #e3f5f2)" }} />
-                <div className="relative rounded-full ring-4 ring-white">
-                  <Avatar name={b.name} size={64} photo={photo(b.id)} />
-                </div>
-                <div className="mt-2 w-full truncate text-[13.5px] font-bold">{b.name}</div>
-                <div className="text-[12.5px] text-muted">{b.inDays === 0 ? "Anniversaire aujourd'hui 🎂" : b.inDays === 1 ? "Anniversaire demain 🎂" : "Anniversaire 🎂"}</div>
-                <div className="mt-2 rounded-lg border border-line px-2.5 py-1 text-center leading-none">
-                  <span className="block text-[10px] font-bold text-hibiscus uppercase">{b.date.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
-                  <span className="text-[15px] font-bold">{b.date.getUTCDate()}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {(around.length > 0 || !readOnly) && (
         <div className="rise mb-6 flex flex-wrap gap-3" style={{ "--i": 4 } as React.CSSProperties}>

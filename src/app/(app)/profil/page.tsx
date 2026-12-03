@@ -160,12 +160,9 @@ export default async function ProfilePage() {
               </label>
               <input id="address" name="address" defaultValue={unseal(user.address)} className="input" autoComplete="street-address" />
             </div>
-            <label className="flex items-start gap-2 rounded-2xl bg-brand-soft p-3.5 text-sm sm:col-span-2">
-              <input type="checkbox" name="hideBirthday" defaultChecked={!user.showBirthday} className="mt-0.5 size-4 accent-brand" />
-              <span>
-                <b>Masquer mon anniversaire à mes collègues.</b> Par défaut, ils voient le jour et le mois sur leur page d'accueil la semaine qui précède. Personne ne voit jamais l'année, donc pas ton âge.
-              </span>
-            </label>
+            <p className="rounded-2xl bg-brand-soft p-3.5 text-[13px] sm:col-span-2">
+              <b>Ta date de naissance est facultative.</b> Si tu la renseignes, tes collègues voient ton anniversaire (jour et mois) sur leur page d'accueil. Personne ne voit jamais l'année, donc pas ton âge.
+            </p>
             <div className="border-t border-line pt-4 sm:col-span-2">
               <h3 className="text-[15px] font-bold">Personne à prévenir en cas d'urgence</h3>
             </div>

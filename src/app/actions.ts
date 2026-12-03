@@ -238,7 +238,7 @@ export async function saveProfile(form: FormData): Promise<Result> {
   const keep = (stored: string, value: string) => (stored.startsWith("enc:") && !unseal(stored) && !value ? stored : seal(value));
   await db.user.update({
     where: { id: actor.id },
-    data: { phone: keep(actor.phone, phone), address: keep(actor.address, text(form, "address").slice(0, 300)), birthDate, showBirthday: form.get("hideBirthday") !== "on", ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 200)])), emergencyName: keep(actor.emergencyName, text(form, "emergencyName").slice(0, 120)), emergencyPhone: keep(actor.emergencyPhone, emergencyPhone) },
+    data: { phone: keep(actor.phone, phone), address: keep(actor.address, text(form, "address").slice(0, 300)), birthDate, ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 200)])), emergencyName: keep(actor.emergencyName, text(form, "emergencyName").slice(0, 120)), emergencyPhone: keep(actor.emergencyPhone, emergencyPhone) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };
