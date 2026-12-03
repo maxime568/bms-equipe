@@ -3,7 +3,7 @@ import { removeKudo, undoTotem } from "@/app/actions";
 import { ActionButton } from "@/components/ActionForm";
 import { KudoForm } from "@/components/KudoForm";
 import { Mystery } from "@/components/Mystery";
-import { TotemForm } from "@/components/TotemForm";
+import { TotemGive } from "@/components/TotemForm";
 import { Avatar, BannerArt } from "@/components/ui";
 import { isHR, requireUser } from "@/lib/auth";
 import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
@@ -71,7 +71,7 @@ export default async function TeamLifePage() {
       <section className="rise mb-6" style={{ "--i": 1 } as React.CSSProperties}>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="h2">Les totems</h2>
-          <p className="text-[13px] text-muted">Dix valeurs, dix totems. Ils sont remis au débrief à celles et ceux qui les incarnent.</p>
+          <p className="text-[13px] text-muted">Dix valeurs, dix totems. Ils sont remis au débrief à celles et ceux qui les incarnent.{admin ? " Toi seul et les autres administrateurs voyez le bouton de remise." : ""}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {totems.map((t) => (
@@ -106,6 +106,7 @@ export default async function TeamLifePage() {
                   <p className="text-[12.5px] text-muted">Pas encore remis.</p>
                 )}
               </div>
+              {admin && <TotemGive value={t.key} label={t.label} people={people.map((p) => ({ id: p.id, name: p.name }))} />}
             </article>
           ))}
         </div>
@@ -117,14 +118,6 @@ export default async function TeamLifePage() {
             <h2 className="h2 mb-3">Dire bravo</h2>
             <KudoForm people={people.filter((p) => p.id !== user.id).map((p) => ({ id: p.id, name: p.name }))} />
           </section>
-
-          {admin && (
-            <section className="card rise p-5" style={{ "--i": 2 } as React.CSSProperties}>
-              <h2 className="h2 mb-1">Remettre un totem</h2>
-              <p className="mb-3 text-[13px] text-muted">Visible de toi et des autres administrateurs seulement.</p>
-              <TotemForm people={people.map((p) => ({ id: p.id, name: p.name }))} />
-            </section>
-          )}
 
           {riddle && options && (
             <section className="card pop rise p-5" style={{ "--i": 2, "--pop": "#7c5cd633" } as React.CSSProperties}>
@@ -185,7 +178,7 @@ export default async function TeamLifePage() {
                         </div>
                       </div>
                     </div>
-                    <p className="mt-3 text-[14px] leading-relaxed">« {k.message} »</p>
+                    {k.message && <p className="mt-3 text-[14px] leading-relaxed">« {k.message} »</p>}
                     <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-muted">
                       <span>
                         {k.from.name}, {ago(k.createdAt)}

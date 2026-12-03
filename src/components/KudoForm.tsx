@@ -39,9 +39,9 @@ export function KudoForm({ people }: { people: { id: string; name: string }[] })
       </div>
       <div>
         <label className="label" htmlFor="message">
-          Ton petit mot
+          Ton petit mot (facultatif)
         </label>
-        <textarea id="message" name="message" className="input min-h-[92px] py-2" maxLength={240} required placeholder="Merci pour ton aide sur…" onChange={(e) => setLength(e.target.value.length)} />
+        <textarea id="message" name="message" className="input min-h-[92px] py-2" maxLength={240} placeholder="Merci pour ton aide sur…" onChange={(e) => setLength(e.target.value.length)} />
         <p className="mt-1 text-right text-[12px] text-muted">{length} / 240 · visible de toute l'équipe</p>
       </div>
     </ActionForm>

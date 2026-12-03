@@ -662,7 +662,6 @@ export async function sendKudo(form: FormData): Promise<Result> {
   const message = text(form, "message").replace(/\s+/g, " ");
   if (!KUDO_KINDS.some((k) => k.key === kind)) return fail("Choisis un type de message.");
   if (toId === actor.id) return fail("On ne se félicite pas soi-même, même si c'est mérité.");
-  if (message.length < 3) return fail("Écris un petit mot.");
   if (message.length > 240) return fail("240 caractères au plus.");
   const to = await db.user.findFirst({ where: { id: toId, active: true }, select: { name: true } });
   if (!to) return fail("Choisis un collègue.");

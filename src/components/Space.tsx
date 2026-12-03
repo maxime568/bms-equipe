@@ -179,7 +179,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
     : [
         ...(myBirthday ? [{ id: `anniv-${now.getUTCFullYear()}`, text: `Joyeux anniversaire ${firstName} !` }] : []),
         ...myTotems.map((t) => ({ id: t.id, text: `Tu as reçu le totem ${valueOf(t.value)?.label ?? ""} !` })),
-        ...cheers.map((k) => ({ id: k.id, text: `${k.from.name.split(" ")[0]} te dit bravo : « ${k.message} »` })),
+        ...cheers.map((k) => ({ id: k.id, text: `${k.from.name.split(" ")[0]} te dit bravo${k.message ? ` : « ${k.message} »` : " !"}` })),
         ...requests.filter((r) => r.status === "APPROUVEE" && r.source === "OUTIL" && r.decidedAt && r.decidedAt >= since && r.decidedById && r.decidedById !== user.id && r.endDate >= now).map((r) => ({ id: r.id, text: `${r.type.name} validé : ${formatRange(r.startDate, r.endDate, r.part)}.` })),
         ...paid.map((e) => ({ id: e.id, text: "Ta note de frais a été remboursée." })),
       ];
