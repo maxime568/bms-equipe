@@ -142,7 +142,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   // À la une : une nouvelle par jour, parmi ce qui se passe dans l'équipe. Ce qui tombe aujourd'hui passe devant.
   const colleagues = await db.user.findMany({
     where: { active: true, id: { not: user.id }, startDate: { not: null }, OR: [{ endDate: null }, { endDate: { gte: now } }] },
-    select: { name: true, startDate: true, team: { select: { name: true } } },
+    select: { id: true, name: true, jobTitle: true, startDate: true, team: { select: { name: true } } },
   });
   const inDaysOf = (d: Date) => {
     let date = utc(now.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
@@ -151,10 +151,12 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
   };
   const when = (n: number, date: Date) => (n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `le ${formatDate(date, false)}`);
   const news: { today: boolean; icon: "cake" | "check" | "inbox"; title: string; text: string }[] = [];
+  const arrivals: { id: string; name: string; team: string; date: Date; first: boolean }[] = [];
   for (const c of colleagues) {
     const since = Math.round((now.getTime() - c.startDate!.getTime()) / 86_400_000);
-    if (since >= 0 && since <= 30) news.push({ today: since === 0, icon: "inbox", title: `${c.name} a rejoint BMS`, text: `${c.team?.name ? `Équipe ${c.team.name}. ` : ""}${since === 0 ? "C'est son premier jour : bienvenue !" : `Arrivée le ${formatDate(c.startDate!, false)}.`}`.trim() });
-    else if (since < 0 && since >= -14) news.push({ today: false, icon: "inbox", title: `${c.name} arrive ${when(-since, c.startDate!)}`, text: c.team?.name ? `Dans l'équipe ${c.team.name}.` : "Bientôt parmi nous." });
+    // Les arrivées ont leur carte de bienvenue dans « Aujourd'hui chez BMS », pendant leur première semaine.
+    if (since >= 0 && since <= 7) arrivals.push({ id: c.id, name: c.name, team: c.team?.name ?? "", date: c.startDate!, first: since === 0 });
+    else if (since < 0 || since <= 30) continue;
     else {
       const { date, inDays } = inDaysOf(c.startDate!);
       const years = date.getUTCFullYear() - c.startDate!.getUTCFullYear();
@@ -259,6 +261,17 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
                 </div>
                 {box.people.length > 0 && <span className="mt-2 truncate text-[12.5px] text-muted">{box.people.map((p) => p.name.split(" ")[0]).join(", ")}</span>}
               </Link>
+            ))}
+            {arrivals.map((a) => (
+              <div key={a.id} className="card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center">
+                <div className="absolute inset-x-0 top-0 h-14" style={{ background: "linear-gradient(120deg, #c9f0ea, #d9ecfb)" }} />
+                <div className="relative rounded-full ring-4 ring-white">
+                  <Avatar name={a.name} size={64} photo={photo(a.id)} />
+                </div>
+                <div className="mt-2 w-full truncate text-[13.5px] font-bold">{a.name}</div>
+                <div className="text-[12.5px] font-semibold text-lagoon">{a.first ? "Premier jour, bienvenue ! 👋" : "Vient d'arriver 👋"}</div>
+                <div className="mt-2 w-full truncate rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted">{a.team ? `Équipe ${a.team}` : "Nouvelle recrue"}</div>
+              </div>
             ))}
             {birthdays.map((b) => (
               <div key={b.id} className={`card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center ${b.inDays === 0 ? "bday" : ""}`}>
