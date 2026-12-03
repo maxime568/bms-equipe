@@ -59,9 +59,9 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
       if (date < now) date = utc(now.getUTCFullYear() + 1, p.birthDate!.getUTCMonth(), p.birthDate!.getUTCDate());
       return { name: p.name, date, inDays: Math.round((date.getTime() - now.getTime()) / 86_400_000) };
     })
-    .filter((b) => b.inDays <= 14)
+    .filter((b) => b.inDays <= 7)
     .sort((a, b) => a.inDays - b.inDays)
-    .slice(0, 3);
+    .slice(0, 8);
   const leaveTotal = summary.leave.entitlement + summary.leave.carried + summary.leave.credits;
   const isCurrent = year === now.getUTCFullYear();
 
@@ -158,7 +158,7 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
         </section>
       </div>
 
-      {(around.length > 0 || birthdays.length > 0 || (completion < 100 && !readOnly)) && (
+      {(around.length > 0 || !readOnly) && (
         <div className="rise mb-8 flex flex-wrap gap-3" style={{ "--i": 4 } as React.CSSProperties}>
           {around.length > 0 && (
             <div className="card flex items-center gap-3 px-4 py-3">
@@ -175,17 +175,26 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
               </div>
             </div>
           )}
-          {birthdays.map((b) => (
-            <div key={b.name} className="card flex items-center gap-3 px-4 py-3">
+          {!readOnly && (
+            <div className="card flex items-center gap-3 px-4 py-3">
               <span className="text-2xl" aria-hidden="true">
                 🎂
               </span>
               <div className="text-[13px] leading-tight">
-                <b>{b.name}</b>
-                <span className="block text-muted">{b.inDays === 0 ? "C'est aujourd'hui !" : b.inDays === 1 ? "Anniversaire demain" : `Anniversaire le ${formatDate(b.date, false)}`}</span>
+                <b>Anniversaires de la semaine</b>
+                {birthdays.length > 0 ? (
+                  <span className="block text-muted">{birthdays.map((b) => `${b.name} (${b.inDays === 0 ? "aujourd'hui !" : b.inDays === 1 ? "demain" : formatDate(b.date, false)})`).join(", ")}</span>
+                ) : (
+                  <span className="block text-muted">Aucun dans les 7 jours.</span>
+                )}
+                {!user.showBirthday && (
+                  <Link href="/profil" className="mt-0.5 block font-semibold text-brand hover:underline">
+                    Afficher le mien à mes collègues
+                  </Link>
+                )}
               </div>
             </div>
-          ))}
+          )}
           {completion < 100 && !readOnly && (
             <Link href="/profil" className="card lift flex items-center gap-3 px-4 py-3">
               <span className="display text-2xl text-brand">{completion} %</span>
@@ -268,19 +277,31 @@ export async function Space({ user, viewer, annee, basePath }: { user: User; vie
                 </Link>
               )}
             </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted">
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-muted">
               {dialog.types
                 .filter((t) => live.some((r) => r.type.name === t.name))
                 .map((t) => (
                   <span key={t.id} className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full" style={{ background: t.color }} />
+                    <span className="h-2.5 w-5 rounded-[5px]" style={{ background: t.color }} />
                     {t.name}
                   </span>
                 ))}
+              {live.some((r) => r.status === "EN_ATTENTE") && (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-5 rounded-[5px] border-[1.5px] border-dashed border-muted" />
+                  En attente
+                </span>
+              )}
               <span className="flex items-center gap-1.5">
-                <span className="size-2.5 rounded-full bg-accent/30" />
+                <span className="size-2.5 rounded-full bg-[#ffe1c2]" />
                 Férié
               </span>
+              {ctx.rules.lastWednesdayOff && (
+                <span className="flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-brand/35" />
+                  Après-midi offerte
+                </span>
+              )}
             </div>
           </div>
           <YearCalendar key={year} year={year} marks={marks} holidays={ctx.holidayNames} today={ymd(now)} lastWednesdayOff={ctx.rules.lastWednesdayOff} />

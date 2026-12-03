@@ -1,11 +1,11 @@
-import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings } from "@/app/actions";
+import { deleteHoliday, importFromFactorial, saveHoliday, saveLeaveType, saveSettings, setAccess } from "@/app/actions";
 import { ActionButton, ActionForm } from "@/components/ActionForm";
-import { PageHeader } from "@/components/ui";
+import { Avatar, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { smtpConfigured } from "@/lib/email";
 import { formatStamp, lastImport } from "@/lib/factorial";
-import { formatDate, today as currentDay, utc } from "@/lib/rules";
+import { cleanTitle, formatDate, today as currentDay, utc } from "@/lib/rules";
 import { getSettings } from "@/lib/settings";
 
 const FIELDS: { key: "annualDays" | "carryOverMax" | "remoteDays" | "sickDays" | "sickCertificateAfter" | "internDaysPerMonth" | "firstYear"; label: string; hint: string }[] = [
@@ -19,7 +19,7 @@ const FIELDS: { key: "annualDays" | "carryOverMax" | "remoteDays" | "sickDays" |
 ];
 
 export default async function SettingsPage() {
-  await requireUser(["ADMIN"]);
+  const me = await requireUser(["ADMIN"]);
   const now = currentDay();
   const imported = await lastImport();
   const nowLocal = new Date(Date.now() + 4 * 3_600_000).toISOString().slice(0, 16);
@@ -29,9 +29,71 @@ export default async function SettingsPage() {
     db.leaveType.findMany({ orderBy: { position: "asc" } }),
     db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 25 }),
   ]);
+  const staff = await db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, jobTitle: true, role: true, finance: true } });
+  const privileged = staff.filter((p) => p.role !== "SALARIE" || p.finance).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name, "fr") : a.role === "ADMIN" ? -1 : b.role === "ADMIN" ? 1 : a.role === "RH" ? -1 : 1));
+  const roleOptions = (
+    <>
+      <option value="SALARIE">Salarié</option>
+      <option value="RH">RH</option>
+      <option value="ADMIN">Administrateur</option>
+    </>
+  );
   return (
     <>
       <PageHeader title="Réglages" subtitle="Toutes les règles se changent ici, sans toucher au code." />
+      <section className="card rise mb-6 p-5 md:p-6">
+        <h2 className="h2 mb-1">Droits d'accès</h2>
+        <p className="mb-4 max-w-3xl text-[13px] text-muted">
+          Tout le monde est <b>salarié</b> par défaut (son espace, ses demandes, son équipe s'il est manager). <b>RH</b> : voit tous les salariés, leurs fiches, soldes et documents. <b>Administrateur</b> : RH + ces réglages. <b>Accès Finance</b> (CFO) : voit toutes les notes de frais, télécharge les justificatifs et marque les remboursements, sans voir les dossiers RH.
+        </p>
+        <ul className="divide-y divide-line border-y border-line">
+          {privileged.map((p) => (
+            <li key={p.id} className="py-2.5">
+              <ActionForm action={setAccess} submit="Enregistrer" buttonClass="btn-secondary btn-sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <input type="hidden" name="id" value={p.id} />
+                <div className="flex min-w-[220px] flex-1 items-center gap-2.5">
+                  <Avatar name={p.name} size={32} />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold">
+                      {p.name}
+                      {p.id === me.id && <span className="ml-1.5 font-normal text-muted">(toi)</span>}
+                    </div>
+                    <div className="truncate text-[12px] text-muted">{cleanTitle(p.jobTitle) || "—"}</div>
+                  </div>
+                </div>
+                <select name="role" defaultValue={p.role} className="input !w-auto !py-1.5" aria-label={`Droits de ${p.name}`}>
+                  {roleOptions}
+                </select>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="finance" defaultChecked={p.finance} className="size-4 accent-brand" />
+                  Accès Finance
+                </label>
+              </ActionForm>
+            </li>
+          ))}
+        </ul>
+        <ActionForm action={setAccess} submit="Donner ces droits" reset className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <select name="id" defaultValue="" className="input !w-auto min-w-[220px] flex-1 !py-1.5" aria-label="Personne à qui donner des droits">
+            <option value="" disabled>
+              Ajouter quelqu'un…
+            </option>
+            {staff
+              .filter((p) => p.role === "SALARIE" && !p.finance)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+          <select name="role" defaultValue="SALARIE" className="input !w-auto !py-1.5" aria-label="Niveau de droits">
+            {roleOptions}
+          </select>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="finance" className="size-4 accent-brand" />
+            Accès Finance
+          </label>
+        </ActionForm>
+      </section>
       <section className="card rise mb-6 p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">

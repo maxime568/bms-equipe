@@ -10,10 +10,12 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mailLive, smtpConfigured } from "@/lib/email";
 import { hrRows } from "@/lib/hr";
-import { MONTHS, addDays, formatDate, formatRange, fullMonths, today as currentDay, utc, ymd } from "@/lib/rules";
+import { MONTHS, addDays, formatDate, formatRange, fullMonths, today as currentDay, utc, ymd, cleanTitle } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
+import { daysWithin } from "@/lib/stats";
+import { HrStats } from "@/components/HrStats";
 
-const VIEWS = ["mois", "soldes", "salaries", "documents", "messages"] as const;
+const VIEWS = ["mois", "soldes", "stats", "salaries", "documents", "messages"] as const;
 
 export default async function HrPage({ searchParams }: { searchParams: Promise<{ vue?: string; mois?: string; annee?: string }> }) {
   await requireUser(["ADMIN", "RH"]);
@@ -36,13 +38,15 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
         tabs={[
           { key: "mois", label: "Absences du mois", href: "/rh" },
           { key: "soldes", label: "Soldes", href: "/rh?vue=soldes" },
+          { key: "stats", label: "Statistiques", href: "/rh?vue=stats" },
           { key: "salaries", label: "Salariés", href: "/rh?vue=salaries" },
           { key: "documents", label: "Dépôt de documents", href: "/rh?vue=documents" },
           { key: "messages", label: "Messages", href: "/rh?vue=messages" },
         ]}
       />
-      {view === "mois" && <MonthView mois={params.mois} pending={pending} />}
+      {view === "mois" && <MonthView mois={params.mois} pending={pending} holidays={ctx.holidays} rules={ctx.rules} />}
       {view === "soldes" && <BalancesView year={year} rules={ctx.rules} />}
+      {view === "stats" && <HrStats year={year} holidays={ctx.holidays} rules={ctx.rules} />}
       {view === "salaries" && <EmployeesView />}
       {view === "documents" && <DocumentsView />}
       {view === "messages" && <MessagesView />}
@@ -50,7 +54,7 @@ export default async function HrPage({ searchParams }: { searchParams: Promise<{
   );
 }
 
-async function MonthView({ mois, pending }: { mois?: string; pending: number }) {
+async function MonthView({ mois, pending, holidays, rules }: { mois?: string; pending: number; holidays: ReadonlySet<string>; rules: Parameters<typeof hrRows>[1] }) {
   const now = currentDay();
   const match = /^(\d{4})-(\d{2})$/.exec(mois ?? "");
   const first = match ? utc(Number(match[1]), Number(match[2]) - 1, 1) : utc(now.getUTCFullYear(), now.getUTCMonth(), 1);
@@ -61,7 +65,9 @@ async function MonthView({ mois, pending }: { mois?: string; pending: number }) 
     db.leaveRequest.count({ where: { status: "APPROUVEE", startDate: { lte: now }, endDate: { gte: now }, type: { counter: { not: "TELETRAVAIL" } } } }),
     db.user.count({ where: { active: true } }),
   ]);
-  const sum = (counter: string) => rows.filter((r) => r.type.counter === counter && r.status === "APPROUVEE").reduce((s, r) => s + Number(r.days), 0);
+  // Une absence à cheval sur plusieurs mois ne compte ici que pour ses jours dans le mois affiché.
+  const inMonth = new Map(rows.map((r) => [r.id, daysWithin(r, first, last, holidays, rules)]));
+  const sum = (counter: string) => rows.filter((r) => r.type.counter === counter && r.status === "APPROUVEE").reduce((s, r) => s + inMonth.get(r.id)!, 0);
   const kpis = [
     { label: "Demandes en attente", value: pending, href: "/validations", tone: pending ? "text-accent" : "text-brand" },
     { label: "Absents aujourd'hui", value: outToday, hint: `sur ${employees} salariés`, tone: "text-brand" },
@@ -111,7 +117,7 @@ async function MonthView({ mois, pending }: { mois?: string; pending: number }) 
                 <th className="th pl-5">Salarié</th>
                 <th className="th">Type</th>
                 <th className="th">Dates</th>
-                <th className="th text-right">Jours</th>
+                <th className="th text-right">Jours dans le mois</th>
                 <th className="th">Statut</th>
                 <th className="th">Justificatif</th>
               </tr>
@@ -132,7 +138,10 @@ async function MonthView({ mois, pending }: { mois?: string; pending: number }) 
                     <TypeChip name={r.type.name} color={r.type.color} />
                   </td>
                   <td className="td first-letter:uppercase">{formatRange(r.startDate, r.endDate, r.part)}</td>
-                  <td className="td text-right font-semibold">{fr(Number(r.days))}</td>
+                  <td className="td text-right font-semibold whitespace-nowrap">
+                    {fr(inMonth.get(r.id)!)}
+                    {inMonth.get(r.id) !== Number(r.days) && <span className="block text-[12px] font-normal text-muted">sur {fr(Number(r.days))} au total</span>}
+                  </td>
                   <td className="td">
                     <StatusBadge status={r.status} />
                   </td>
@@ -142,7 +151,7 @@ async function MonthView({ mois, pending }: { mois?: string; pending: number }) 
                         Ouvrir
                       </a>
                     ))}
-                    {r.type.attachment && !r.documents.length && Number(r.days) > 3 && <span className="badge-amber">Manquant</span>}
+                    {r.type.attachment && !r.documents.length && Number(r.days) > 3 && r.source !== "FACTORIAL" && <span className="badge-amber">Manquant</span>}
                   </td>
                 </tr>
               ))}
@@ -257,7 +266,7 @@ async function EmployeesView() {
   const managers = people.filter((p) => p.active);
 
   const rows = people.map((p) => ({
-    id: p.id, name: p.name, jobTitle: p.jobTitle, team: p.team?.name ?? "", manager: p.manager?.name ?? "", start: p.startDate ? ymd(p.startDate) : "", end: p.endDate ? ymd(p.endDate) : "",
+    id: p.id, name: p.name, jobTitle: cleanTitle(p.jobTitle), team: p.team?.name ?? "", manager: p.manager?.name ?? "", start: p.startDate ? ymd(p.startDate) : "", end: p.endDate ? ymd(p.endDate) : "",
     months: p.startDate ? fullMonths(p.startDate, p.endDate && p.endDate < now ? p.endDate : now) : -1,
     status: (!p.active || (p.endDate && p.endDate < now) ? "parti" : p.startDate && p.startDate > now ? "avenir" : "actif") as "actif" | "avenir" | "parti",
     role: p.role, policy: p.policy, contract: p._count.documents > 0,

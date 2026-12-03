@@ -5,11 +5,12 @@ import { revalidatePath } from "next/cache";
 import { isHR, requireUser, teamOf, type CurrentUser } from "@/lib/auth";
 import { summaryFor } from "@/lib/balances";
 import { encrypt, seal } from "@/lib/crypto";
+import { CATEGORIES, CURRENCIES, formatAmount, isFinance } from "@/lib/expenses";
 import { importFactorial } from "@/lib/factorial";
 import { db } from "@/lib/db";
 import { audit, notify } from "@/lib/email";
 import { getFile, safeMimeType, validateFile } from "@/lib/files";
-import { addDays, countDays, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
+import { addDays, countDays, formatDate, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
 import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
 
 export type Result = { ok: true; message?: string; celebrate?: boolean } | { ok: false; error: string };
@@ -236,6 +237,108 @@ export async function saveProfile(form: FormData): Promise<Result> {
   return { ok: true, message: "Profil enregistré." };
 }
 
+/* ---------------------------------------------------------------- Notes de frais */
+
+/** Adresses de la Finance, ou des administrateurs tant que personne n'a l'accès Finance. */
+async function financeEmails(except?: string) {
+  const finance = await db.user.findMany({ where: { active: true, finance: true }, select: { email: true } });
+  const list = finance.length ? finance : await db.user.findMany({ where: { active: true, role: "ADMIN" }, select: { email: true } });
+  return list.map((u) => u.email).filter((e) => e !== except);
+}
+
+/** Peut valider une note de frais : le manager désigné, un manager au-dessus, ou un administrateur. Jamais son auteur. */
+async function canDecideExpense(actor: CurrentUser, ownerId: string, approverId: string | null) {
+  if (ownerId === actor.id) return false;
+  return approverId === actor.id || actor.role === "ADMIN" || (await teamOf(actor.id)).includes(ownerId);
+}
+
+/** Chacun dépose sa note de frais avec son justificatif. Elle part chez son manager, puis à la Finance. */
+export async function createExpense(form: FormData): Promise<Result> {
+  const actor = await requireUser();
+  const date = parseYmd(text(form, "date"));
+  if (!date) return fail("Indique le jour de la dépense.");
+  if (date > today()) return fail("Le jour de la dépense ne peut pas être dans le futur.");
+  if (date < addDays(today(), -366)) return fail("Cette dépense a plus d'un an : vois directement avec la Finance.");
+  const amount = Math.round(Number(text(form, "amount").replace(/\s/g, "").replace(",", ".")) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return fail("Indique le montant payé, par exemple 1250,50.");
+  const currency = CURRENCIES.find((c) => c.code === text(form, "currency"))?.code ?? "MUR";
+  const category = CATEGORIES.find((c) => c === text(form, "category"));
+  if (!category) return fail("Choisis une catégorie.");
+  const description = text(form, "description").slice(0, 300);
+  if (description.length < 3) return fail("Décris la dépense en quelques mots (ex. taxi aéroport, déjeuner fournisseur).");
+  const file = getFile(form, "file");
+  if (!file) return fail("Joins le justificatif : photo du ticket ou facture en PDF.");
+  const problem = await validateFile(file);
+  if (problem) return fail(problem);
+
+  const approverId = actor.managerId;
+  // La direction, ou une personne sans manager, n'a pas de validation : la note part directement à la Finance.
+  const auto = actor.policy === "DIRECTION" || !approverId;
+  await db.expense.create({
+    data: { userId: actor.id, date, amount, currency, category, description, approverId, status: auto ? "VALIDEE" : "EN_ATTENTE", decidedAt: auto ? new Date() : null, filename: file.name.slice(0, 200), mimeType: safeMimeType(file.name), size: file.size, data: encrypt(new Uint8Array(await file.arrayBuffer())) },
+  });
+  const what = `${formatAmount(amount, currency)} · ${category} · ${description}`;
+  const approver = approverId ? await db.user.findUnique({ where: { id: approverId } }) : null;
+  if (!auto && approver) await notify(approver.email, `Note de frais à valider : ${actor.name}`, [`${actor.name} a déposé une note de frais du ${formatDate(date)} : ${what}.`, "Le justificatif est joint. Tu peux valider ou refuser."], "/validations");
+  else for (const to of await financeEmails(actor.email)) await notify(to, `Note de frais à rembourser : ${actor.name}`, [`${actor.name} a déposé une note de frais du ${formatDate(date)} : ${what}.`], "/frais?vue=finance");
+  await audit(actor.email, "Note de frais déposée", `${ymd(date)} · ${formatAmount(amount, currency)} · ${category}`);
+  refresh();
+  return { ok: true, celebrate: true, message: auto ? "Note de frais envoyée à la Finance." : `Note de frais envoyée à ${approver?.name ?? "ton manager"}.` };
+}
+
+export async function cancelExpense(id: string): Promise<Result> {
+  const actor = await requireUser();
+  const expense = await db.expense.findUnique({ where: { id }, select: { userId: true, status: true } });
+  if (!expense || expense.userId !== actor.id) return fail("Note de frais introuvable.");
+  if (expense.status !== "EN_ATTENTE") return fail("Cette note a déjà reçu une réponse : vois avec ton manager ou la Finance.");
+  await db.expense.update({ where: { id }, data: { status: "ANNULEE" } });
+  refresh();
+  return { ok: true, message: "Note de frais annulée." };
+}
+
+export async function decideExpense(id: string, approve: boolean, note = ""): Promise<Result> {
+  const actor = await requireUser();
+  const expense = await db.expense.findUnique({ where: { id }, select: { id: true, userId: true, approverId: true, status: true, date: true, amount: true, currency: true, category: true, description: true, user: { select: { name: true, email: true } } } });
+  if (!expense || !(await canDecideExpense(actor, expense.userId, expense.approverId))) return fail("Note de frais introuvable.");
+  if (expense.status !== "EN_ATTENTE") return fail("Cette note a déjà reçu une réponse.");
+  if (!approve && !note.trim()) return fail("Écris un mot pour expliquer le refus.");
+  await db.expense.update({ where: { id }, data: { status: approve ? "VALIDEE" : "REFUSEE", decidedById: actor.id, decidedAt: new Date(), decisionNote: note.trim().slice(0, 500) } });
+  const what = `${formatAmount(expense.amount, expense.currency)} · ${expense.category} · ${expense.description}`;
+  await notify(expense.user.email, approve ? "Note de frais validée" : "Note de frais refusée", [approve ? `${actor.name} a validé ta note de frais du ${formatDate(expense.date)} (${what}). Elle part à la Finance pour remboursement.` : `${actor.name} a refusé ta note de frais du ${formatDate(expense.date)} (${what}).`, note.trim() ? `Son message : ${note.trim()}` : ""].filter(Boolean), "/frais");
+  if (approve) for (const to of await financeEmails(actor.email)) await notify(to, `Note de frais à rembourser : ${expense.user.name}`, [`${actor.name} a validé la note de frais de ${expense.user.name} du ${formatDate(expense.date)} : ${what}.`], "/frais?vue=finance");
+  await audit(actor.email, approve ? "Note de frais validée" : "Note de frais refusée", `${expense.user.email} · ${ymd(expense.date)} · ${formatAmount(expense.amount, expense.currency)}`);
+  refresh();
+  return { ok: true, celebrate: approve, message: approve ? `Validé. La note part à la Finance.` : "Note de frais refusée." };
+}
+
+/** La Finance marque une ou plusieurs notes validées comme remboursées. */
+export async function payExpenses(ids: string[]): Promise<Result> {
+  const actor = await requireUser();
+  if (!isFinance(actor)) return fail("Réservé à la Finance.");
+  const expenses = await db.expense.findMany({ where: { id: { in: ids.slice(0, 200) }, status: "VALIDEE" }, select: { id: true, amount: true, currency: true, date: true, category: true, user: { select: { id: true, name: true, email: true } } } });
+  if (!expenses.length) return fail("Aucune note à rembourser dans cette sélection.");
+  await db.expense.updateMany({ where: { id: { in: expenses.map((e) => e.id) }, status: "VALIDEE" }, data: { status: "REMBOURSEE", paidById: actor.id, paidAt: new Date() } });
+  // Un seul message par salarié, même pour plusieurs notes.
+  for (const owner of new Map(expenses.map((e) => [e.user.id, e.user])).values()) {
+    const own = expenses.filter((e) => e.user.id === owner.id);
+    await notify(owner.email, own.length === 1 ? "Note de frais remboursée" : `${own.length} notes de frais remboursées`, own.map((e) => `Remboursé : ${formatAmount(e.amount, e.currency)} · ${e.category} · dépense du ${formatDate(e.date)}.`), "/frais");
+  }
+  await audit(actor.email, "Notes de frais remboursées", `${expenses.length} note(s) · ${[...new Set(expenses.map((e) => e.user.email))].join(", ")}`);
+  refresh();
+  return { ok: true, message: expenses.length === 1 ? "Note marquée remboursée." : `${expenses.length} notes marquées remboursées.` };
+}
+
+/** Corrige un clic de trop : la note remboursée redevient « à rembourser ». */
+export async function unpayExpense(id: string): Promise<Result> {
+  const actor = await requireUser();
+  if (!isFinance(actor)) return fail("Réservé à la Finance.");
+  const { count } = await db.expense.updateMany({ where: { id, status: "REMBOURSEE" }, data: { status: "VALIDEE", paidById: null, paidAt: null } });
+  if (!count) return fail("Note de frais introuvable.");
+  await audit(actor.email, "Remboursement annulé", id);
+  refresh();
+  return { ok: true, message: "La note est de nouveau à rembourser." };
+}
+
 /* ---------------------------------------------------------------- RH */
 
 export async function addAdjustment(form: FormData): Promise<Result> {
@@ -280,6 +383,8 @@ export async function saveEmployee(form: FormData): Promise<Result> {
   const data = { email, name, jobTitle: text(form, "jobTitle").slice(0, 120), teamId: team?.id ?? null, managerId, policy, startDate, endDate, wraCovered: form.get("wraCovered") === "on", active: form.get("active") !== "off" };
   // Seul un administrateur peut donner ou retirer des droits RH ou administrateur.
   const role = actor.role === "ADMIN" && ["ADMIN", "RH", "SALARIE"].includes(text(form, "role")) ? { role: text(form, "role") as Role } : {};
+  // Même chose pour l'accès Finance. Le champ caché « financeField » dit que la case était bien dans le formulaire.
+  const finance = actor.role === "ADMIN" && form.has("financeField") ? { finance: form.get("finance") === "on" } : {};
   const other = await db.user.findUnique({ where: { email } });
   if (other && other.id !== id) return fail("Cette adresse e-mail est déjà utilisée.");
   const current = id ? await db.user.findUnique({ where: { id } }) : null;
@@ -287,9 +392,9 @@ export async function saveEmployee(form: FormData): Promise<Result> {
   if (current?.role === "ADMIN" && actor.role !== "ADMIN") return fail("Seul un administrateur peut modifier la fiche d'un administrateur.");
   if (id) {
     if (id === actor.id && "role" in role && role.role !== "ADMIN") return fail("Tu ne peux pas retirer tes propres droits d'administrateur.");
-    await db.user.update({ where: { id }, data: { ...data, ...role } });
+    await db.user.update({ where: { id }, data: { ...data, ...role, ...finance } });
   } else {
-    await db.user.create({ data: { ...data, ...role } });
+    await db.user.create({ data: { ...data, ...role, ...finance } });
   }
   await audit(actor.email, id ? "Fiche salarié modifiée" : "Salarié ajouté", email);
   refresh();
@@ -384,6 +489,22 @@ export async function saveLeaveType(form: FormData): Promise<Result> {
   await db.leaveType.update({ where: { id }, data: { name, color, active: form.get("active") === "on", attachment: form.get("attachment") === "on" } });
   refresh();
   return { ok: true, message: "Type d'absence enregistré." };
+}
+
+/** Droits d'une personne dans l'outil (administrateur, RH, accès Finance), réglés par un administrateur. */
+export async function setAccess(form: FormData): Promise<Result> {
+  const actor = await requireUser(["ADMIN"]);
+  const id = text(form, "id");
+  const role = text(form, "role");
+  if (!["ADMIN", "RH", "SALARIE"].includes(role)) return fail("Choisis un niveau de droits.");
+  const person = await db.user.findUnique({ where: { id } });
+  if (!person) return fail("Choisis une personne.");
+  if (id === actor.id && role !== "ADMIN") return fail("Tu ne peux pas retirer tes propres droits d'administrateur.");
+  const finance = form.get("finance") === "on";
+  await db.user.update({ where: { id }, data: { role: role as Role, finance } });
+  await audit(actor.email, "Droits d'accès", `${person.email} · ${role === "ADMIN" ? "administrateur" : role === "RH" ? "RH" : "salarié"}${finance ? " · accès Finance" : ""}`);
+  refresh();
+  return { ok: true, message: `Droits de ${person.name} enregistrés.` };
 }
 
 /** Reprise des données Factorial par un administrateur. Le fichier est lu puis oublié : il n'est jamais enregistré. */

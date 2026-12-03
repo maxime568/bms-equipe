@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Avatar, PageHeader } from "@/components/ui";
 import { requireUser, visibleUserIds } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { MONTHS, addDays, isLastWednesday, today as currentDay, utc, ymd } from "@/lib/rules";
+import { MONTHS, addDays, formatRange, isLastWednesday, today as currentDay, utc, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
 const DOW = ["D", "L", "M", "M", "J", "V", "S"];
@@ -33,14 +33,14 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
   const canSee = (id: string) => scope === "ALL" || scope.includes(id);
 
   // Une case par personne et par jour. Le type d'absence n'est montré qu'à ceux qui ont le droit de le voir.
-  type Cell = { color: string; label: string; pending: boolean; half: "MATIN" | "APRES_MIDI" | null; remote: boolean };
+  type Cell = { color: string; label: string; pending: boolean; half: "MATIN" | "APRES_MIDI" | null; remote: boolean; when: string };
   const grid = new Map<string, Cell>();
   for (const r of requests) {
     const detail = canSee(r.userId);
     if (r.status === "EN_ATTENTE" && !detail) continue;
     const remote = r.type.counter === "TELETRAVAIL";
     for (let d = r.startDate; d <= r.endDate; d = addDays(d, 1)) {
-      grid.set(`${r.userId}|${ymd(d)}`, { color: detail || remote ? r.type.color : HIDDEN, label: detail ? r.type.name : remote ? "Télétravail" : "Absent·e", pending: r.status === "EN_ATTENTE", half: r.part === "JOURNEE" ? null : r.part, remote });
+      grid.set(`${r.userId}|${ymd(d)}`, { color: detail || remote ? r.type.color : HIDDEN, label: detail ? r.type.name : remote ? "Télétravail" : "Absent·e", pending: r.status === "EN_ATTENTE", half: r.part === "JOURNEE" ? null : r.part, remote, when: formatRange(r.startDate, r.endDate, r.part) });
     }
   }
   const todayKey = ymd(now);
@@ -114,7 +114,19 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
                   const after = cell && grid.get(`${p.id}|${ymd(addDays(d, 1))}`)?.label === cell.label && d.getUTCDay() !== 5;
                   const lastWed = ctx.rules.lastWednesdayOff && isLastWednesday(d) && !off;
                   return (
-                    <td key={key} className={`h-11 border-t border-line p-0 ${off ? "bg-page" : ""} ${key === todayKey ? "bg-accent/10" : ""}`} title={cell ? `${p.name} · ${cell.label}${cell.pending ? " (en attente)" : ""}` : lastWed ? "Après-midi offerte" : ctx.holidayNames[key]}>
+                    <td key={key} className={`group/cell relative h-11 border-t border-line p-0 ${off ? "bg-page" : ""} ${key === todayKey ? "bg-accent/10" : ""}`} title={cell ? undefined : lastWed ? "Après-midi offerte" : ctx.holidayNames[key]}>
+                      {cell && (
+                        // Au survol : qui, quel type d'absence (si on a le droit de le voir) et sur quelles dates.
+                        <div className={`pointer-events-none absolute z-20 hidden w-max max-w-[260px] rounded-xl bg-ink px-3 py-2 text-left text-[12px] leading-snug text-white shadow-xl group-hover/cell:block ${row < 2 ? "top-full mt-1" : "bottom-full mb-1"} ${col < 5 ? "left-0" : col > days.length - 6 ? "right-0" : "left-1/2 -translate-x-1/2"}`} role="tooltip">
+                          <b className="block text-[13px]">{p.name}</b>
+                          <span className="flex items-center gap-1.5">
+                            <span className="size-2 shrink-0 rounded-full" style={{ background: cell.color }} />
+                            {cell.label}
+                            {cell.pending && " · en attente"}
+                          </span>
+                          <span className="block text-white/70 first-letter:uppercase">{cell.when}</span>
+                        </div>
+                      )}
                       {lastWed && !cell && <div className="hatch ml-[50%] h-full" />}
                       {cell && (
                         <div

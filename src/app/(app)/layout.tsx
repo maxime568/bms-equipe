@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui";
 import { isHR, requireUser, teamOf } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mailLive } from "@/lib/email";
+import { isFinance } from "@/lib/expenses";
 import { formatStamp, lastImport } from "@/lib/factorial";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,18 +14,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const hr = isHR(user);
   const team = await teamOf(user.id);
   const scope = hr ? {} : { OR: [{ approverId: user.id }, { userId: { in: team } }] };
+  const finance = isFinance(user);
+  const [pendingExpenses, toReimburse] = await Promise.all([
+    // Notes de frais à valider : par le manager (ou un manager au-dessus), ou par un administrateur en secours.
+    db.expense.count({ where: { status: "EN_ATTENTE", userId: { not: user.id }, ...(user.role === "ADMIN" ? {} : { OR: [{ approverId: user.id }, { userId: { in: team } }] }) } }),
+    finance ? db.expense.count({ where: { status: "VALIDEE" } }) : 0,
+  ]);
   const [pendingRequests, pendingCredits, live] = await Promise.all([
     db.leaveRequest.count({ where: { status: "EN_ATTENTE", userId: { not: user.id }, ...scope } }),
     db.credit.count({ where: { status: "EN_ATTENTE", userId: { not: user.id }, ...scope } }),
     hr ? mailLive() : true,
   ]);
   const imported = await lastImport();
-  const toValidate = pendingRequests + pendingCredits;
+  const toValidate = pendingRequests + pendingCredits + pendingExpenses;
   const validates = hr || team.length > 0 || toValidate > 0;
 
   const items: NavItem[] = [
     { href: "/", label: "Mon espace", short: "Accueil", icon: "home" },
     ...(validates ? [{ href: "/validations", label: "À valider", short: "Valider", icon: "check", count: toValidate } as NavItem] : []),
+    { href: "/frais", label: "Notes de frais", short: "Frais", icon: "receipt", count: toReimburse },
     { href: "/calendrier", label: "Calendrier d'équipe", short: "Équipe", icon: "calendar" },
     { href: "/organigramme", label: "Organigramme", short: "Orga", icon: "org" },
     { href: "/profil", label: "Mon profil", short: "Profil", icon: "user" },

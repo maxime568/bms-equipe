@@ -3,7 +3,7 @@
  * Avec --demo : une entreprise fictive pour essayer l'outil. Aucune donnée réelle de salarié ici.
  */
 import { PrismaClient, type DayPart, type Policy, type Role } from "@prisma/client";
-import { seal } from "../src/lib/crypto";
+import { encrypt, seal } from "../src/lib/crypto";
 import { DEFAULT_RULES, addDays, countDays, today, utc } from "../src/lib/rules";
 
 const db = new PrismaClient();
@@ -63,7 +63,7 @@ async function defaults() {
   }
 }
 
-type Demo = { name: string; title: string; team: string; boss?: string; role?: Role; policy?: Policy; start: [number, number, number]; wra?: boolean };
+type Demo = { name: string; title: string; team: string; boss?: string; role?: Role; policy?: Policy; start: [number, number, number]; wra?: boolean; finance?: boolean };
 
 const PEOPLE: Demo[] = [
   { name: "Camille Roussel", title: "Co-fondatrice", team: "Direction", role: "ADMIN", policy: "DIRECTION", start: [2015, 2, 4] },
@@ -89,6 +89,7 @@ const PEOPLE: Demo[] = [
   { name: "Manon Girard", title: "Launch Manager", team: "Marketing", boss: "Inès Caron", start: [2024, 10, 4] },
   { name: "Zoé Hardy", title: "Stagiaire Créa", team: "Marketing", boss: "Inès Caron", policy: "STAGIAIRE", start: [2026, 8, 7] },
   { name: "Mathis Renaud", title: "Responsable Data", team: "Data", boss: "Hugo Marchetti", start: [2022, 3, 4] },
+  { name: "Nathalie Rivière", title: "CFO", team: "Finance", boss: "Hugo Marchetti", finance: true, start: [2019, 3, 1] },
   { name: "Aisha Peerbaccus", title: "Analyste Data", team: "Data", boss: "Mathis Renaud", start: [2025, 2, 3], wra: true },
 ];
 
@@ -101,7 +102,7 @@ async function demo() {
   for (const p of PEOPLE) {
     const team = await db.team.upsert({ where: { name: p.team }, update: {}, create: { name: p.team } });
     const user = await db.user.create({
-      data: { email: `${slug(p.name)}@demo.local`, name: p.name, jobTitle: p.title, teamId: team.id, role: p.role ?? "SALARIE", policy: p.policy ?? "STANDARD", startDate: utc(...p.start), wraCovered: p.wra ?? false, managerId: p.boss ? ids.get(p.boss) : null },
+      data: { email: `${slug(p.name)}@demo.local`, name: p.name, jobTitle: p.title, teamId: team.id, role: p.role ?? "SALARIE", policy: p.policy ?? "STANDARD", startDate: utc(...p.start), wraCovered: p.wra ?? false, finance: p.finance ?? false, managerId: p.boss ? ids.get(p.boss) : null },
     });
     ids.set(p.name, user.id);
   }
@@ -157,6 +158,23 @@ async function demo() {
   }
   await db.credit.create({ data: { userId: ids.get("Léa Fontaine")!, counter: "CONGES", kind: "FERIE_TRAVAILLE", year: 2026, days: 1, reason: "Divali travaillé", workedDate: utc(2026, 10, 8) } });
   await db.credit.create({ data: { userId: ids.get("Julien Perrot")!, counter: "CONGES", kind: "FERIE_TRAVAILLE", year: 2026, days: 1, reason: "Noël travaillé", workedDate: utc(2026, 11, 25), status: "EN_ATTENTE", approverId: ids.get("Thomas Bertin")! } });
+
+  // Quelques notes de frais à chaque étape : chez le manager, à rembourser, remboursée, refusée.
+  const receipt = { filename: "justificatif-fictif.pdf", mimeType: "application/pdf", size: 40, data: encrypt(Buffer.from("%PDF-1.4\n% justificatif fictif\n")) };
+  const expense = async (name: string, daysAgo: number, amount: number, currency: string, category: string, description: string, status: "EN_ATTENTE" | "VALIDEE" | "REMBOURSEE" | "REFUSEE", note = "") => {
+    const boss = ids.get(PEOPLE.find((p) => p.name === name)!.boss!)!;
+    const decided = status !== "EN_ATTENTE";
+    await db.expense.create({
+      data: { ...receipt, userId: ids.get(name)!, date: addDays(now, -daysAgo), amount, currency, category, description, status, approverId: boss, decidedById: decided ? boss : null, decidedAt: decided ? addDays(now, -daysAgo + 2) : null, decisionNote: note, paidById: status === "REMBOURSEE" ? ids.get("Nathalie Rivière")! : null, paidAt: status === "REMBOURSEE" ? addDays(now, -daysAgo + 6) : null },
+    });
+  };
+  await expense("Nitish Beeharry", 3, 680, "MUR", "Transport", "Taxi pour le salon à Ébène", "EN_ATTENTE");
+  await expense("Chloé Martin", 5, 2450, "MUR", "Client et réception", "Déjeuner avec un fournisseur", "EN_ATTENTE");
+  await expense("Priya Seetohul", 12, 189, "EUR", "Hébergement", "Nuit d'hôtel, visite d'usine", "VALIDEE");
+  await expense("Ryan Soobrayen", 9, 1200, "MUR", "Fournitures", "Étiquettes et cartons d'échantillons", "VALIDEE");
+  await expense("Julien Perrot", 15, 3150.5, "MUR", "Transport", "Billets de bus et taxi, tournée fournisseurs", "VALIDEE");
+  await expense("Arvind Luchmun", 30, 29, "EUR", "Abonnement ou logiciel", "Banque d'images, un mois", "REMBOURSEE");
+  await expense("Emma Lefèvre", 20, 950, "MUR", "Repas", "Dîner d'équipe", "REFUSEE", "Ce dîner était déjà pris en charge par BMS.");
 }
 
 async function main() {

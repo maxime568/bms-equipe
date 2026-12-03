@@ -13,7 +13,7 @@ export function dayMarks(requests: Marked[]): Record<string, DayMark> {
       const key = ymd(d);
       // Une absence validée l'emporte sur une demande en attente le même jour.
       if (marks[key] && !marks[key].pending) continue;
-      marks[key] = { color: r.type.color, label: r.type.name, pending: r.status === "EN_ATTENTE", half: r.part !== "JOURNEE" };
+      marks[key] = { color: r.type.color, label: r.type.name, pending: r.status === "EN_ATTENTE", half: r.part !== "JOURNEE", afternoon: r.part === "APRES_MIDI" };
     }
   }
   return marks;

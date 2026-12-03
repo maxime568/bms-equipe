@@ -128,7 +128,7 @@ export default async function ProfilePage() {
             <label className="flex items-start gap-2 rounded-2xl bg-brand-soft p-3.5 text-sm sm:col-span-2">
               <input type="checkbox" name="showBirthday" defaultChecked={user.showBirthday} className="mt-0.5 size-4 accent-brand" />
               <span>
-                <b>🎂 Afficher mon anniversaire à mes collègues.</b> Seulement le jour et le mois, jamais l'année.
+                <b>🎂 Afficher ma date d'anniversaire à mes collègues.</b> Seulement le jour et le mois, jamais l'année. Elle apparaît sur leur page d'accueil la semaine qui précède.
               </span>
             </label>
             <div className="border-t border-line pt-4 sm:col-span-2">

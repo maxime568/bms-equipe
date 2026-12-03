@@ -10,10 +10,11 @@ Même base technique et même design que BMS Talent : Next.js 15, TypeScript, Ta
 | --- | --- |
 | **Mon espace** | Soldes de congés et de télétravail, absences à venir et passées, calendrier de l'année, demande d'absence (aussi sur téléphone), déclaration d'un jour férié travaillé |
 | **À valider** | Demandes de l'équipe : solde après la demande, collègues absents sur la période, Approuver ou Refuser |
+| **Notes de frais** | Chacun dépose sa dépense avec le ticket ou la facture (aussi en photo depuis le téléphone). Le manager valide, puis la Finance télécharge les justificatifs, marque les remboursements et exporte en Excel |
 | **Calendrier d'équipe** | Qui est absent, par mois et par équipe. Le type d'absence n'est visible que par le manager et la RH |
 | **Organigramme** | Qui rend compte à qui, et par équipe. Il route les validations |
 | **Mon profil** | Poste, équipe, manager, dates, contrat et avenants déposés par la RH, justificatifs, coordonnées et contact d'urgence |
-| **Vue RH** | Dépôt groupé de documents (rattachés au salarié d'après le nom du fichier), absences du mois, soldes, projection de fin d'année, banque maladie, fiches salariés, espace de chaque salarié tel qu'il le voit, messages, export Excel |
+| **Vue RH** | Dépôt groupé de documents (rattachés au salarié d'après le nom du fichier), absences du mois, soldes, statistiques (congés, arrêts maladie et télétravail par mois et par équipe), projection de fin d'année, banque maladie, fiches salariés, espace de chaque salarié tel qu'il le voit, messages, export Excel |
 | **Réglages** | Reprise Factorial, toutes les règles (jours par an, report, télétravail, maladie), jours fériés, types d'absence, envoi des e-mails, journal |
 
 ## Règles intégrées
@@ -27,6 +28,7 @@ Elles sont dans `src/lib/rules.ts`, testées dans `src/lib/rules.test.ts`, et r�
 - **Jour férié travaillé** : déclaré par le salarié, validé par le manager, un jour de congé s'ajoute.
 - **Télétravail** : 10 jours par an, au même prorata.
 - **Maladie** : simple déclaration. La banque de jours (15 par an après 12 mois, 1 par mois du 7e au 12e, cumul sans plafond) n'est visible que par la RH. Certificat au-delà de 3 jours.
+- **Notes de frais** : justificatif obligatoire. Le manager direct valide (la direction et les personnes sans manager partent directement à la Finance). Le justificatif n'est visible que par son auteur, son manager et la Finance, pas par la RH. L'accès Finance se coche sur la fiche du salarié, par un administrateur.
 - **Validation** : toujours le manager direct, ou le remplaçant que le salarié désigne. La direction (illimité) n'a pas de validation.
 - **Fin de contrat** : dès que la date de sortie est saisie, les droits de l'année sont recalculés.
 - **Workers' Rights Act** : une case par salarié indique si ses congés non pris au-delà du report sont à payer.

@@ -188,3 +188,8 @@ export function formatDays(n: number) {
   const text = (Math.round(n * 2) / 2).toLocaleString("fr-FR");
   return `${text} ${Math.abs(n) >= 2 ? "jours" : "jour"}`;
 }
+
+/** Intitulé de poste sans le niveau que Factorial colle derrière (« , Général », « , - »). */
+export function cleanTitle(title: string | null | undefined) {
+  return (title ?? "").replace(/\s*,\s*(Général|General|[-–—])?\s*$/i, "").trim();
+}

@@ -139,6 +139,15 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
               </div>
             )}
             <div className="space-y-2 pt-1 sm:col-span-2">
+              {actor.role === "ADMIN" && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="hidden" name="financeField" value="1" />
+                  <input type="checkbox" name="finance" defaultChecked={person.finance} className="mt-0.5 size-4 accent-brand" />
+                  <span>
+                    <b>Accès Finance</b> (CFO) : voit toutes les notes de frais, télécharge les justificatifs et marque les remboursements.
+                  </span>
+                </label>
+              )}
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" name="wraCovered" defaultChecked={person.wraCovered} className="mt-0.5 size-4 accent-brand" />
                 <span>

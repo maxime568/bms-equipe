@@ -11,6 +11,7 @@ const ICONS = {
   calendar: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
   org: "M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 4v4m-7 6v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2M5 18a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-7-6v6",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0",
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
   doc: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm7 0v5h5M9 13h6M9 17h6",
   chart: "M4 20V10m6 10V4m6 16v-7m4 7H2",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8-3a8 8 0 0 0-.2-1.6l2-1.5-2-3.4-2.3 1a8 8 0 0 0-2.7-1.6L14.4 2h-4l-.4 2.9a8 8 0 0 0-2.7 1.6l-2.3-1-2 3.4 2 1.5a8 8 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a8 8 0 0 0 2.7 1.6l.4 2.9h4l.4-2.9a8 8 0 0 0 2.7-1.6l2.3 1 2-3.4-2-1.5c.1-.5.2-1 .2-1.6z",
@@ -48,6 +49,8 @@ export function NavLinks({ items }: { items: NavItem[] }) {
 /** Barre d'onglets en bas de l'écran (téléphone). */
 export function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
+  // Cinq onglets au plus sur téléphone : quand il y en a davantage, l'organigramme reste accessible sur ordinateur.
+  if (items.length > 5) items = items.filter((item) => item.href !== "/organigramme");
   return (
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-line bg-white/92 px-1 pt-1.5 backdrop-blur-md md:hidden">
       {items.slice(0, 5).map((item) => {

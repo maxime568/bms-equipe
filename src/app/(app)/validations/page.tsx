@@ -3,6 +3,7 @@ import { Avatar, Empty, PageHeader, StatusBadge, TypeChip, fr } from "@/componen
 import { isHR, requireUser, teamOf } from "@/lib/auth";
 import { summaries } from "@/lib/balances";
 import { db } from "@/lib/db";
+import { formatAmount } from "@/lib/expenses";
 import { formatDate, formatRange } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
@@ -18,6 +19,13 @@ export default async function ValidationsPage() {
     db.leaveRequest.findMany({ where: { decidedById: user.id, status: { in: ["APPROUVEE", "REFUSEE"] } }, include: { type: true, user: { select: { name: true } } }, orderBy: { decidedAt: "desc" }, take: 8 }),
     loadContext(),
   ]);
+
+  // Notes de frais : le manager (ou un manager au-dessus) valide ; un administrateur peut le faire en secours. Pas la RH.
+  const expenses = await db.expense.findMany({
+    where: { status: "EN_ATTENTE", userId: { not: user.id }, ...(user.role === "ADMIN" ? {} : { OR: [{ approverId: user.id }, { userId: { in: team } }] }) },
+    select: { id: true, date: true, amount: true, currency: true, category: true, description: true, createdAt: true, approverId: true, user: { select: { name: true, jobTitle: true } }, approver: { select: { name: true } } },
+    orderBy: { createdAt: "asc" },
+  });
 
   // Pour chaque demande : le solde du demandeur et les collègues de la même équipe absents sur la période.
   const people = [...new Map(requests.map((r) => [r.userId, r.user])).values()];
@@ -83,7 +91,7 @@ export default async function ValidationsPage() {
     );
   };
 
-  const total = requests.length + credits.length;
+  const total = requests.length + credits.length + expenses.length;
   return (
     <>
       <PageHeader title="À valider" subtitle={total === 0 ? "Tout est à jour." : total === 1 ? "1 demande attend ta réponse." : `${total} demandes attendent une réponse.`} />
@@ -107,6 +115,47 @@ export default async function ValidationsPage() {
                   </div>
                 </div>
                 <DecisionButtons id={c.id} kind="credit" />
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {expenses.length > 0 && (
+        <section className="mt-8">
+          <h2 className="h2 mb-1">Notes de frais</h2>
+          <p className="mb-3 text-sm text-muted">Ouvre le justificatif, puis valide. La note part ensuite à la Finance pour remboursement.</p>
+          <div className="grid gap-5 lg:grid-cols-2">
+            {expenses.map((e, i) => (
+              <article key={e.id} className="card lift rise overflow-hidden" style={{ "--i": i + 1 } as React.CSSProperties}>
+                <div className="h-1.5 bg-accent" />
+                <div className="p-5 md:p-6">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar name={e.user.name} size={46} />
+                    <div className="min-w-0">
+                      <div className="truncate text-[17px] font-bold">{e.user.name}</div>
+                      <div className="text-[13px] text-muted">
+                        {e.user.jobTitle || "BMS"} · déposée le {formatDate(e.createdAt, false)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-baseline gap-x-3">
+                    <div className="display text-[26px] leading-tight">{formatAmount(e.amount, e.currency)}</div>
+                    <div className="text-sm font-semibold text-muted">
+                      {e.category} · dépense du {formatDate(e.date)}
+                    </div>
+                  </div>
+                  <p className="mt-3 rounded-2xl bg-page px-4 py-2.5 text-sm text-ink">« {e.description} »</p>
+                  <div className="mt-3 flex flex-wrap gap-2 text-[13px]">
+                    <a href={`/api/frais/${e.id}`} target="_blank" rel="noreferrer" className="rounded-full bg-brand-soft px-3 py-1 font-semibold text-brand hover:underline">
+                      🧾 Voir le justificatif
+                    </a>
+                    {e.approverId !== user.id && e.approver && <span className="rounded-full bg-gray-100 px-3 py-1 text-muted">Chez {e.approver.name}</span>}
+                  </div>
+                  <div className="mt-5 flex justify-end">
+                    <DecisionButtons id={e.id} kind="expense" />
+                  </div>
+                </div>
               </article>
             ))}
           </div>

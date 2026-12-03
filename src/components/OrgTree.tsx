@@ -55,8 +55,8 @@ export function OrgTree({ roots, me, linkBase }: { roots: OrgNode[]; me: string;
           <Avatar name={n.name} size={42} />
           {n.state && <span className={`absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full border-2 border-white ${n.state === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`} title={n.state === "out" ? "Absent·e aujourd'hui" : "En télétravail aujourd'hui"} />}
         </div>
-        <div className="truncate text-[13px] leading-tight font-bold">{n.name}</div>
-        <div className="truncate text-[11px] text-muted">{n.jobTitle || "—"}</div>
+        <div className="truncate text-[13px] leading-tight font-bold" title={n.name}>{n.name}</div>
+        <div className="line-clamp-2 text-[11px] leading-tight text-muted" title={n.jobTitle}>{n.jobTitle || "—"}</div>
         {n.id === me && <div className="mt-1 inline-block rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold text-white">Toi</div>}
       </div>
     );
@@ -96,7 +96,8 @@ export function OrgTree({ roots, me, linkBase }: { roots: OrgNode[]; me: string;
             {/* Les personnes sans équipe sont empilées par colonnes de quatre, pour que l'arbre reste étroit. */}
             {Array.from({ length: Math.ceil(leaves.length / 4) }, (_, i) => (
               <li key={`leaves-${i}`}>
-                <div className="flex flex-col gap-2">{leaves.slice(i * 4, i * 4 + 4).map((r) => <div key={r.id}>{card(r)}</div>)}</div>
+                {/* Un trait vertical passe derrière la pile : on voit que chaque carte est rattachée au même manager. */}
+                <div className="relative flex flex-col gap-3.5 before:absolute before:inset-y-0 before:left-1/2 before:-ml-px before:border-l-2 before:border-line">{leaves.slice(i * 4, i * 4 + 4).map((r) => <div key={r.id}>{card(r)}</div>)}</div>
               </li>
             ))}
           </ul>

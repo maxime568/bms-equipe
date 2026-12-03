@@ -35,6 +35,15 @@ enum RequestStatus {
   ANNULEE
 }
 
+/// Vie d'une note de frais : le manager valide, puis la Finance rembourse.
+enum ExpenseStatus {
+  EN_ATTENTE
+  VALIDEE
+  REFUSEE
+  REMBOURSEE
+  ANNULEE
+}
+
 enum DayPart {
   JOURNEE
   MATIN
@@ -65,6 +74,8 @@ model User {
   email      String    @unique
   name       String
   role       Role      @default(SALARIE)
+  /// Accès Finance (CFO) : voit toutes les notes de frais, télécharge les justificatifs, marque les remboursements.
+  finance    Boolean   @default(false)
   active     Boolean   @default(true)
   jobTitle   String    @default("")
   policy     Policy    @default(STANDARD)
@@ -95,6 +106,10 @@ model User {
   creditsIn  Credit[]       @relation("CreditApprover")
   documents  Document[]     @relation("DocumentOwner")
   uploads    Document[]     @relation("DocumentUploader")
+  expenses        Expense[] @relation("ExpenseOwner")
+  expensesIn      Expense[] @relation("ExpenseApprover")
+  expensesDecided Expense[] @relation("ExpenseDecider")
+  expensesPaid    Expense[] @relation("ExpensePayer")
 
   @@index([managerId])
   @@index([teamId])
@@ -208,6 +223,39 @@ model Document {
 
   @@index([userId])
   @@index([requestId])
+}
+
+/// Note de frais : une dépense et son justificatif (chiffré, comme les documents).
+/// Visible par le salarié, son manager (qui valide) et la Finance (qui rembourse). Pas par la RH.
+model Expense {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation("ExpenseOwner", fields: [userId], references: [id], onDelete: Cascade)
+  /// Jour de la dépense.
+  date         DateTime      @db.Date
+  amount       Decimal       @db.Decimal(12, 2)
+  currency     String        @default("MUR")
+  category     String
+  description  String        @default("")
+  status       ExpenseStatus @default(EN_ATTENTE)
+  approverId   String?
+  approver     User?         @relation("ExpenseApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  decidedById  String?
+  decidedBy    User?         @relation("ExpenseDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt    DateTime?
+  decisionNote String        @default("")
+  paidById     String?
+  paidBy       User?         @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: SetNull)
+  paidAt       DateTime?
+  filename     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  createdAt    DateTime      @default(now())
+
+  @@index([userId, date])
+  @@index([approverId, status])
+  @@index([status])
 }
 
 /// Tous les messages préparés par l'outil. Ils ne partent réellement que si l'envoi est activé.

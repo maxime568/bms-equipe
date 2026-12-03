@@ -3,6 +3,7 @@
  *   node e2e/parcours.js
  * Une salariée pose un congé, son manager le valide, elle déclare un arrêt avec certificat,
  * et on vérifie que le manager ne peut pas ouvrir le certificat alors que la RH le peut.
+ * Puis une note de frais : dépôt, validation par le manager, remboursement par la Finance.
  */
 const { chromium } = require("playwright");
 const { writeFileSync } = require("node:fs");
@@ -100,6 +101,49 @@ async function pose(page, { type, first, last, file, months = 2 }) {
   await hr.goto(`${BASE}/rh?vue=messages`);
   check(await hr.getByText("Aucun message ne part.").isVisible(), "mode essai : les messages sont enregistrés, pas envoyés");
   check((await hr.getByText("Envoyé", { exact: true }).count()) === 0, "aucun message marqué « Envoyé »");
+
+  // 7. Note de frais : Léa la dépose, son manager la valide, la Finance la rembourse.
+  const ticket = join(tmpdir(), "ticket-test.pdf");
+  writeFileSync(ticket, "%PDF-1.4\n% ticket de test\n");
+  await lea.goto(`${BASE}/frais`);
+  await lea.getByRole("button", { name: /Nouvelle note de frais/ }).click();
+  const form = lea.getByRole("dialog");
+  await form.getByLabel("Montant payé").fill("1250,50");
+  await form.getByLabel("Catégorie").selectOption("Transport");
+  await form.getByLabel("C'était pour quoi ?").fill("Taxi test de parcours");
+  await form.locator('input[type="file"]').setInputFiles(ticket);
+  await form.getByRole("button", { name: "Envoyer la note" }).click();
+  await form.waitFor({ state: "detached" });
+  await lea.waitForTimeout(800);
+  const note = lea.locator("li", { hasText: "Taxi test de parcours" });
+  check(await note.getByText("En attente", { exact: true }).isVisible(), "la note de frais est déposée, en attente chez le manager");
+  const receipt = await note.getByRole("link", { name: /Justificatif/ }).getAttribute("href");
+
+  await yash.goto(`${BASE}/validations`);
+  const expenseCard = yash.locator("article", { hasText: "Taxi test de parcours" });
+  check(await expenseCard.getByText(/1.250,50/).isVisible(), "le manager voit la note de frais et son montant");
+  const asBoss = await yash.request.get(`${BASE}${receipt}`);
+  check(asBoss.status() === 200 && (await asBoss.text()).startsWith("%PDF"), "le manager peut ouvrir le justificatif");
+  check((await hr.request.get(`${BASE}${receipt}`)).status() === 404, "la RH ne peut pas ouvrir le justificatif d'une note de frais");
+  const nitish = await login(browser, "Nitish Beeharry");
+  check((await nitish.request.get(`${BASE}${receipt}`)).status() === 404, "un collègue non plus");
+  check((await nitish.request.get(`${BASE}/frais/export`)).status() === 403, "l'export des notes de frais est refusé à un salarié");
+  await nitish.goto(`${BASE}/frais?vue=finance`);
+  check((await nitish.getByText("Taxi test de parcours").count()) === 0, "un salarié ne voit pas les notes des autres");
+  await expenseCard.getByRole("button", { name: /Approuver/ }).click();
+  await yash.waitForTimeout(1500);
+
+  const cfo = await login(browser, "Nathalie Rivière");
+  await cfo.goto(`${BASE}/frais?vue=finance`);
+  const toPay = cfo.locator("li", { hasText: "Taxi test de parcours" });
+  check(await toPay.isVisible(), "la Finance voit la note validée, à rembourser");
+  check((await cfo.request.get(`${BASE}${receipt}`)).status() === 200, "elle peut télécharger le justificatif");
+  const sheet = await cfo.request.get(`${BASE}/frais/export`);
+  check(sheet.status() === 200 && (await sheet.body()).length > 3000, "et l'export Excel des notes de frais");
+  await toPay.getByRole("button", { name: "Marquer remboursé" }).click();
+  await cfo.waitForTimeout(1500);
+  await lea.reload();
+  check(await lea.locator("li", { hasText: "Taxi test de parcours" }).getByText("Remboursée", { exact: true }).isVisible(), "côté salariée, la note passe à « Remboursée »");
 
   await browser.close();
   console.log(process.exitCode ? "\nDes vérifications ont échoué." : "\nTout est bon.");
