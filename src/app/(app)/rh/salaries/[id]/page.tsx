@@ -17,6 +17,7 @@ import { audit } from "@/lib/email";
 import { dayMarks, dialogData } from "@/lib/queries";
 import { formatDate, today as currentDay, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
+import { formatAmount, isFinance } from "@/lib/expenses";
 
 export default async function EmployeePage({ params }: { params: Promise<{ id: string }> }) {
   const photo = await photoOf();
@@ -73,6 +74,21 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   ]);
   const taken = Object.fromEntries(Object.entries(dayMarks(requests.filter((r) => r.status === "APPROUVEE" || r.status === "EN_ATTENTE"))).map(([k, v]) => [k, v.color]));
   const date = (d: Date | null) => (d ? ymd(d) : "");
+  // Vue d'ensemble : l'essentiel d'un coup d'œil, avant le détail.
+  const finance = isFinance(actor);
+  const expenses = finance ? await db.expense.groupBy({ by: ["status", "currency"], where: { userId: id }, _sum: { amount: true }, _count: true }) : [];
+  const ahead = requests.filter((r) => (r.status === "APPROUVEE" || r.status === "EN_ATTENTE") && r.endDate >= now).sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+  const months = person.startDate && person.startDate <= now ? (now.getUTCFullYear() - person.startDate.getUTCFullYear()) * 12 + now.getUTCMonth() - person.startDate.getUTCMonth() - (now.getUTCDate() < person.startDate.getUTCDate() ? 1 : 0) : -1;
+  const seniority = months < 0 ? "" : months < 1 ? "moins d'un mois" : [Math.floor(months / 12) ? `${Math.floor(months / 12)} an${months >= 24 ? "s" : ""}` : "", months % 12 ? `${months % 12} mois` : ""].filter(Boolean).join(" et ");
+  const state = person.endDate && person.endDate < now ? { label: "Contrat terminé", cls: "bg-zinc-100 text-zinc-700" } : !person.active ? { label: "Compte désactivé", cls: "bg-zinc-100 text-zinc-700" } : person.startDate && person.startDate > now ? { label: `Arrive le ${formatDate(person.startDate)}`, cls: "bg-sky-50 text-sky-800" } : person.endDate ? { label: `En poste jusqu'au ${formatDate(person.endDate)}`, cls: "bg-amber-50 text-amber-900" } : { label: "En poste", cls: "bg-emerald-50 text-emerald-800" };
+  const EXPENSE_LABEL: Record<string, string> = { EN_ATTENTE: "En attente", VALIDEE: "Validées, à rembourser", REMBOURSEE: "Remboursées", REFUSEE: "Refusées", ANNULEE: "Annulées" };
+  const docCount = (kinds: string[]) => documents.filter((d) => kinds.includes(d.kind)).length;
+  const tile = (d: Date) => (
+    <span className="w-11 shrink-0 rounded-lg border border-line bg-white py-1 text-center leading-none">
+      <span className="block text-[9px] font-bold text-hibiscus uppercase">{d.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
+      <span className="text-[15px] font-bold">{d.getUTCDate()}</span>
+    </span>
+  );
   const tiles: { label: string; value: string; hint?: string }[] = summary.unlimited
     ? [{ label: "Congés", value: "Illimité" }]
     : [
@@ -129,6 +145,71 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           {(person.role !== "ADMIN" || actor.role === "ADMIN") && <ActionButton action={cancelEndContract.bind(null, person.id)} label="Annuler la fin de contrat" confirm="Annuler la fin de contrat ? La date de sortie sera effacée." />}
         </div>
       )}
+
+      <div className="rise mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px]">
+        <span className={`rounded-full px-3 py-1 text-[12.5px] font-semibold ${state.cls}`}>● {state.label}</span>
+        <span><span className="text-muted">E-mail</span> <b className="font-semibold">{person.email}</b></span>
+        {person.startDate && <span><span className="text-muted">Date de début</span> <b className="font-semibold">{formatDate(person.startDate)}</b>{seniority && <span className="text-muted"> (il y a {seniority})</span>}</span>}
+        {reportCount > 0 && <span><span className="text-muted">Manage</span> <b className="font-semibold">{reportCount} personne{reportCount > 1 ? "s" : ""}</b></span>}
+      </div>
+
+      <div className={`mb-6 grid gap-4 md:grid-cols-2 ${finance ? "xl:grid-cols-3" : ""}`}>
+        <section className="card rise p-5" style={{ "--i": 1 } as React.CSSProperties}>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-[14px] font-bold">Congés et absences à venir</h2>
+            <Link href={`/rh/salaries/${person.id}/espace`} className="text-[12.5px] font-semibold text-brand hover:underline">Son agenda ›</Link>
+          </div>
+          {ahead.length === 0 ? (
+            <p className="py-3 text-[13px] text-muted">Rien de posé pour la suite.</p>
+          ) : (
+            <ul className="space-y-2">
+              {ahead.slice(0, 4).map((r) => (
+                <li key={r.id} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${r.status === "EN_ATTENTE" ? "bg-amber-50" : "bg-page"}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13.5px] font-semibold">{r.type.name}</div>
+                    <div className="text-[12px] text-muted">{fr(Number(r.days))} jour{Number(r.days) > 1 ? "s" : ""} · {r.status === "EN_ATTENTE" ? "en attente de validation" : "validé"}</div>
+                  </div>
+                  {tile(r.startDate)}
+                  {ymd(r.endDate) !== ymd(r.startDate) && <><span className="text-muted">›</span>{tile(r.endDate)}</>}
+                </li>
+              ))}
+              {ahead.length > 4 && <li className="text-[12.5px] text-muted">et {ahead.length - 4} autre{ahead.length > 5 ? "s" : ""}, voir « Absences » plus bas.</li>}
+            </ul>
+          )}
+        </section>
+        {finance && (
+          <section className="card rise p-5" style={{ "--i": 2 } as React.CSSProperties}>
+            <h2 className="mb-3 text-[14px] font-bold">Notes de frais</h2>
+            {expenses.length === 0 ? (
+              <p className="py-3 text-[13px] text-muted">Aucune note de frais.</p>
+            ) : (
+              <ul className="divide-y divide-line text-[13.5px]">
+                {["EN_ATTENTE", "VALIDEE", "REMBOURSEE", "REFUSEE"].flatMap((st) => expenses.filter((e) => e.status === st).map((e) => (
+                  <li key={`${st}-${e.currency}`} className="flex items-center justify-between gap-3 py-2">
+                    <span>{EXPENSE_LABEL[st]} <span className="text-muted">({e._count})</span></span>
+                    <b className="font-semibold whitespace-nowrap">{formatAmount(e._sum.amount ?? 0, e.currency)}</b>
+                  </li>
+                )))}
+              </ul>
+            )}
+          </section>
+        )}
+        <section className="card rise p-5" style={{ "--i": 3 } as React.CSSProperties}>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-[14px] font-bold">Documents</h2>
+            <a href="#documents" className="text-[12.5px] font-semibold text-brand hover:underline">Voir ›</a>
+          </div>
+          <ul className="divide-y divide-line text-[13.5px]">
+            {([["Contrats", ["CONTRAT"]], ["Avenants", ["AVENANT"]], ["Justificatifs", ["JUSTIFICATIF"]], ["Autres documents", ["AUTRE"]]] as [string, string[]][]).map(([label, kinds]) => (
+              <li key={label} className="flex items-center justify-between py-2">
+                <span>{label}</span>
+                <b className={`font-semibold ${label === "Contrats" && docCount(kinds) === 0 ? "text-amber-700" : ""}`}>{label === "Contrats" && docCount(kinds) === 0 ? "aucun" : docCount(kinds)}</b>
+              </li>
+            ))}
+          </ul>
+          {documents.some((d) => !d.published) && <p className="mt-2 text-[12px] text-amber-800">{documents.filter((d) => !d.published).length} encore à vérifier avant d'être visible{documents.filter((d) => !d.published).length > 1 ? "s" : ""}.</p>}
+        </section>
+      </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         {tiles.map((t, i) => (
@@ -238,7 +319,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         </section>
 
         <div className="space-y-6">
-          <section className="card rise p-5 md:p-6" style={{ "--i": 5 } as React.CSSProperties}>
+          <section id="documents" className="card rise scroll-mt-6 p-5 md:p-6" style={{ "--i": 5 } as React.CSSProperties}>
             <h2 className="h2 mb-1">Contrat et documents</h2>
             <p className="text-[13px] text-muted">Chiffrés en base. Visibles par ce salarié et par la RH, jamais par son manager.</p>
             <DocumentList documents={documents} canDelete />
