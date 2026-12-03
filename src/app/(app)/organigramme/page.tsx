@@ -207,20 +207,20 @@ export default async function OrgChartPage({
                 className="card rise overflow-hidden"
                 style={{ "--i": i + 1 } as React.CSSProperties}
               >
-                <div className="flex items-center gap-2.5 border-b border-line px-5 py-3">
+                <div className="flex items-center gap-2.5 border-b border-line px-5 py-3" style={{ background: `${colorOf(team)}14` }}>
                   <span className="size-2.5 rounded-full" style={{ background: colorOf(team) }} />
                   <h2 className="h2 flex-1">{team ?? "Sans équipe"}</h2>
                   <span className="badge-gray">{members.length}</span>
                 </div>
                 <ul className="divide-y divide-line">
                   {members.map((m) => {
+                    const head = leads(members[0]) ? members[0] : null;
                     const boss = m.managerId ? nodes.get(m.managerId) : null;
                     return (
                       <li
                         key={m.id}
                         className="flex items-center gap-3 px-5 py-2.5"
                       >
-                        <Avatar name={m.name} size={32} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 text-sm font-semibold">
                             <span className="truncate">{m.name}</span>
@@ -230,9 +230,15 @@ export default async function OrgChartPage({
                           </div>
                           <div className="truncate text-[12px] text-muted">
                             {cleanTitle(m.jobTitle) || "—"}
-                            {boss ? ` · rend compte à ${boss.name}` : ""}
                           </div>
                         </div>
+                        {/* Le manager n'est rappelé que s'il n'est pas le ou la responsable affiché en tête de l'équipe. */}
+                        {boss && boss.id !== head?.id && (
+                          <span className="shrink-0 text-right text-[12px] leading-tight text-muted">
+                            Manager
+                            <span className="block font-medium text-ink">{boss.name}</span>
+                          </span>
+                        )}
                         {status.get(m.id) && (
                           <span
                             className={`size-2.5 rounded-full ${status.get(m.id) === "out" ? "bg-gray-400" : "bg-[#7c5cd6]"}`}
