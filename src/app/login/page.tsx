@@ -22,18 +22,25 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     : [];
 
   return (
-    <main className="flex min-h-screen items-center justify-center gap-14 p-4">
-      <div className="rise hidden max-w-md lg:block">
+    <main className="grid min-h-screen bg-white lg:grid-cols-[1.1fr_1fr]">
+      <div className="relative flex min-h-[220px] flex-col justify-end overflow-hidden bg-[#2a1238] p-6 lg:min-h-screen lg:p-12">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/equipe-bms.webp" alt="L'équipe BMS International, bras levés sur les marches" className="aspect-[4/3] w-full rounded-3xl object-cover object-center shadow-[0_24px_48px_-24px_rgb(27_21_36_/_35%)] ring-1 ring-line" />
-        <p className="display mt-6 text-[26px] leading-tight text-ink">Tes congés, ton équipe, tes documents. Au même endroit.</p>
+        <img src="/equipe-bms.webp" alt="L'équipe BMS International, bras levés sur les marches" className="absolute inset-0 size-full object-cover object-center" />
+        <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgb(42 18 56 / 15%) 0%, rgb(42 18 56 / 35%) 45%, rgb(30 12 42 / 92%) 100%)" }} />
+        <div className="rise relative max-w-lg">
+          <p className="display text-[26px] leading-[1.1] text-white lg:text-[44px]">
+            Tes congés, ton équipe, tes documents. <span className="text-accent">Au même endroit.</span>
+          </p>
+          <p className="mt-3 hidden text-[15px] text-white/75 lg:block">L'outil de l'équipe BMS International : poser un congé, voir qui est là, retrouver son contrat.</p>
+        </div>
       </div>
-      <div className="card rise w-full max-w-sm p-8" style={{ "--i": 2 } as React.CSSProperties}>
-        <div className="mb-5 flex size-10 items-center justify-center rounded-xl bg-brand text-xl leading-none text-accent shadow-[inset_0_1px_0_rgb(255_255_255_/_18%)]" aria-hidden="true">
+      <div className="flex items-center justify-center p-6 py-10 lg:p-12">
+      <div className="rise w-full max-w-sm" style={{ "--i": 2 } as React.CSSProperties}>
+        <div className="mb-6 flex size-12 -rotate-6 items-center justify-center rounded-2xl bg-brand text-2xl leading-none text-accent shadow-[inset_0_1px_0_rgb(255_255_255_/_18%)]" aria-hidden="true">
           ★
         </div>
-        <h1 className="text-[26px] leading-tight text-ink">BMS Team</h1>
-        <p className="mt-1 mb-6 text-sm text-muted">Connecte-toi avec ton compte BMS.</p>
+        <h1 className="display text-[34px] leading-tight text-ink">BMS Team</h1>
+        <p className="mt-1.5 mb-7 text-[15px] text-muted">Connecte-toi avec ton compte Google BMS.</p>
         {error && <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Connexion refusée. L'outil n'est peut-être pas encore ouvert. Sinon, utilise ton adresse @bms-inter.com ou demande à la RH d'ajouter ton compte.</p>}
         {googleEnabled && <GoogleButton />}
         {demoOpen && (
@@ -51,6 +58,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         )}
         {!googleEnabled && !demoOpen && <p className="text-sm text-muted">La connexion Google n'est pas encore configurée (voir le README).</p>}
+        {googleEnabled && <p className="mt-5 text-[13px] leading-relaxed text-muted">Utilise ton adresse <b className="font-semibold text-ink">@bms-inter.com</b>. Un souci pour entrer ? Écris à la RH.</p>}
+      </div>
       </div>
     </main>
   );
