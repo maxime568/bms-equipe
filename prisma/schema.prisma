@@ -102,6 +102,9 @@ model User {
   funFact        String    @default("")
   emergencyName  String    @default("")
   emergencyPhone String    @default("")
+  /// E-mail personnel et groupe sanguin : facultatifs, chiffrés, lus par le salarié et la RH seulement.
+  personalEmail  String    @default("")
+  bloodGroup     String    @default("")
   teamId     String?
   team       Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   managerId  String?

@@ -9,7 +9,7 @@ import { isHR, requireUser } from "@/lib/auth";
 import { FUN_FACTS } from "@/lib/fun";
 import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
-import { profileCompletion } from "@/lib/profile";
+import { BLOOD_GROUPS, profileCompletion } from "@/lib/profile";
 import { formatDate, fullMonths, today as currentDay, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
@@ -159,6 +159,23 @@ export default async function ProfilePage() {
                 Adresse
               </label>
               <input id="address" name="address" defaultValue={unseal(user.address)} className="input" autoComplete="street-address" />
+            </div>
+            <div>
+              <label className="label" htmlFor="personalEmail">
+                E-mail personnel <span className="font-normal text-muted">(facultatif)</span>
+              </label>
+              <input id="personalEmail" name="personalEmail" type="email" defaultValue={unseal(user.personalEmail)} className="input" placeholder="pour te joindre hors BMS" />
+            </div>
+            <div>
+              <label className="label" htmlFor="bloodGroup">
+                Groupe sanguin <span className="font-normal text-muted">(facultatif)</span>
+              </label>
+              <select id="bloodGroup" name="bloodGroup" defaultValue={unseal(user.bloodGroup)} className="input">
+                <option value="">Je ne sais pas / je préfère ne pas le dire</option>
+                {BLOOD_GROUPS.map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
             </div>
             <p className="rounded-2xl bg-brand-soft p-3.5 text-[13px] sm:col-span-2">
               <b>Ta date de naissance est facultative.</b> Si tu la renseignes, tes collègues voient ton anniversaire (jour et mois) sur leur page d'accueil. Personne ne voit jamais l'année, donc pas ton âge.

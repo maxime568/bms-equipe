@@ -381,6 +381,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             ["Téléphone", unseal(person.phone)],
             ["Date de naissance", person.birthDate ? formatDate(person.birthDate) : ""],
             ["Adresse", unseal(person.address)],
+            ["E-mail personnel", unseal(person.personalEmail)],
+            ["Groupe sanguin", unseal(person.bloodGroup)],
             ["En cas d'urgence", [unseal(person.emergencyName), unseal(person.emergencyPhone)].filter(Boolean).join(" · ")],
           ].map(([label, value]) => (
             <div key={label}>

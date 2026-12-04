@@ -1,3 +1,5 @@
+export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
 type Fields = { phone: string; address: string; birthDate: Date | null; emergencyName: string; emergencyPhone: string };
 
 /** Part du profil déjà remplie par le salarié, en pourcentage. */
