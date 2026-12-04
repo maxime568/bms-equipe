@@ -247,10 +247,10 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
           </div>
           <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
             {[
-              { title: "Off aujourd'hui", people: absent, color: "text-ink", empty: "Personne en congé ou absent." },
-              { title: "En télétravail aujourd'hui", people: remote, color: "text-[#7c5cd6]", empty: "Personne en télétravail." },
+              { title: "Off aujourd'hui", href: "/calendrier?equipe=toutes&qui=absents", people: absent, color: "text-ink", empty: "Personne en congé ou absent." },
+              { title: "En télétravail aujourd'hui", href: "/calendrier?equipe=toutes&qui=teletravail", people: remote, color: "text-[#7c5cd6]", empty: "Personne en télétravail." },
             ].map((box) => (
-              <Link key={box.title} href="/calendrier" className="card lift flex min-w-[220px] flex-1 flex-col p-4">
+              <Link key={box.title} href={box.href} className="card lift flex min-w-[220px] flex-1 flex-col p-4">
                 <span className="text-[13px] font-semibold">{box.title}</span>
                 <span className={`display mt-1 text-3xl ${box.color}`}>{box.people.length}</span>
                 <div className="mt-2 flex min-h-8 -space-x-2">

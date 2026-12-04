@@ -9,7 +9,7 @@ import { loadContext } from "@/lib/settings";
 const DOW = ["D", "L", "M", "M", "J", "V", "S"];
 const HIDDEN = "#b9afc4";
 
-export default async function TeamCalendarPage({ searchParams }: { searchParams: Promise<{ mois?: string; equipe?: string }> }) {
+export default async function TeamCalendarPage({ searchParams }: { searchParams: Promise<{ mois?: string; equipe?: string; qui?: string }> }) {
   const photo = await photoOf();
   const user = await requireUser();
   const params = await searchParams;
@@ -23,7 +23,9 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
   const month = (offset: number) => ymd(utc(first.getUTCFullYear(), first.getUTCMonth() + offset, 1)).slice(0, 7);
 
   const [teams, ctx, scope] = await Promise.all([db.team.findMany({ orderBy: { name: "asc" } }), loadContext(), visibleUserIds(user)]);
-  const teamFilter = params.equipe === "toutes" ? null : (teams.find((t) => t.id === params.equipe)?.id ?? user.teamId);
+  // « Absents » ou « En télétravail » aujourd'hui : par défaut sur toute l'entreprise, comme les cartes de l'accueil.
+  const who = params.qui === "absents" || params.qui === "teletravail" ? params.qui : null;
+  const teamFilter = params.equipe === "toutes" || (who && !params.equipe) ? null : (teams.find((t) => t.id === params.equipe)?.id ?? user.teamId);
   const people = await db.user.findMany({
     where: { active: true, ...(teamFilter ? { teamId: teamFilter } : {}), OR: [{ endDate: null }, { endDate: { gte: first } }] },
     orderBy: [{ team: { name: "asc" } }, { name: "asc" }],
@@ -53,7 +55,8 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
   });
   const remoteToday = people.filter((p) => grid.get(`${p.id}|${todayKey}`)?.remote);
   const legend = [...new Map(requests.filter((r) => canSee(r.userId) || r.type.counter === "TELETRAVAIL").map((r) => [r.type.name, r.type.color])).entries()];
-  const query = (mois: string, equipe?: string) => `/calendrier?mois=${mois}${(equipe ?? params.equipe) ? `&equipe=${equipe ?? params.equipe}` : ""}`;
+  const shown = who === "absents" ? outToday : who === "teletravail" ? remoteToday : people;
+  const query = (mois: string, equipe?: string, qui: string | null = who) => `/calendrier?mois=${mois}${(equipe ?? params.equipe ?? (who ? "toutes" : "")) ? `&equipe=${equipe ?? params.equipe ?? "toutes"}` : ""}${qui ? `&qui=${qui}` : ""}`;
 
   return (
     <>
@@ -80,11 +83,24 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
         })}
       </div>
 
-      <div key={ymd(first) + (teamFilter ?? "")} className="card rise overflow-x-auto" style={{ "--i": 2 } as React.CSSProperties}>
+      <div className="rise mb-4 flex flex-wrap items-center gap-2 text-[13px]" style={{ "--i": 1 } as React.CSSProperties}>
+        <span className="text-muted">Afficher :</span>
+        {[
+          { id: null, name: `Tout le monde (${people.length})` },
+          { id: "absents", name: `Off aujourd'hui (${outToday.length})` },
+          { id: "teletravail", name: `En télétravail aujourd'hui (${remoteToday.length})` },
+        ].map((f) => (
+          <Link key={f.name} href={query(f.id ? ymd(now).slice(0, 7) : ymd(first).slice(0, 7), undefined, f.id)} scroll={false} className={`rounded-full border px-3 py-1 font-semibold whitespace-nowrap transition-all ${who === f.id ? "border-brand bg-brand-soft text-brand" : "border-line bg-white text-muted hover:border-ink hover:text-ink"}`}>
+            {f.name}
+          </Link>
+        ))}
+      </div>
+
+      <div key={ymd(first) + (teamFilter ?? "") + (who ?? "")} className="card rise overflow-x-auto" style={{ "--i": 2 } as React.CSSProperties}>
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 min-w-[150px] bg-white px-4 py-3 text-left text-[11px] font-semibold tracking-wider text-muted uppercase md:min-w-[200px]">{people.length} personnes</th>
+              <th className="sticky left-0 z-10 min-w-[150px] bg-white px-4 py-3 text-left text-[11px] font-semibold tracking-wider text-muted uppercase md:min-w-[200px]">{shown.length} personne{shown.length > 1 ? "s" : ""}</th>
               {days.map((d) => {
                 const key = ymd(d);
                 const off = d.getUTCDay() === 0 || d.getUTCDay() === 6 || ctx.holidays.has(key);
@@ -98,7 +114,7 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
             </tr>
           </thead>
           <tbody>
-            {people.map((p, row) => (
+            {shown.map((p, row) => (
               <tr key={p.id} className="group">
                 <td className="sticky left-0 z-10 border-t border-line bg-white px-4 py-2 group-hover:bg-page">
                   {/* La RH et les admins ouvrent l'agenda de la personne d'un clic. */}
@@ -155,7 +171,7 @@ export default async function TeamCalendarPage({ searchParams }: { searchParams:
             ))}
           </tbody>
         </table>
-        {people.length === 0 && <p className="p-8 text-center text-sm text-muted">Personne dans cette équipe.</p>}
+        {shown.length === 0 && <p className="p-8 text-center text-sm text-muted">{who === "absents" ? "Personne n'est absent aujourd'hui." : who === "teletravail" ? "Personne n'est en télétravail aujourd'hui." : "Personne dans cette équipe."}</p>}
       </div>
 
       <div className="rise mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-muted" style={{ "--i": 3 } as React.CSSProperties}>
