@@ -14,7 +14,7 @@ import { profileCompletion, profileMissing } from "@/lib/profile";
 import { summaryFor } from "@/lib/balances";
 import { db } from "@/lib/db";
 import { dayMarks, dialogData } from "@/lib/queries";
-import { addDays, formatDate, formatRange, today as currentDay, utc, ymd } from "@/lib/rules";
+import { addDays, formatDate, formatRange, isLastWednesday, today as currentDay, utc, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
 /**
@@ -178,6 +178,14 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
   // Le prochain jour férié a sa carte, au même format que les anniversaires.
   const holiday = Object.entries(ctx.holidayNames).filter(([d]) => d >= ymd(now)).sort()[0];
   const feast = holiday ? { name: holiday[1], date: new Date(`${holiday[0]}T00:00:00Z`), inDays: Math.round((new Date(`${holiday[0]}T00:00:00Z`).getTime() - now.getTime()) / 86_400_000) } : null;
+  // Le dernier mercredi du mois, l'après-midi est offerte : sa carte apparaît dans la semaine qui précède.
+  let wednesday: { date: Date; inDays: number } | null = null;
+  if (ctx.rules.lastWednesdayOff) {
+    for (let n = 0; n <= 7 && !wednesday; n++) {
+      const d = addDays(now, n);
+      if (isLastWednesday(d) && !ctx.holidays.has(ymd(d))) wednesday = { date: d, inDays: n };
+    }
+  }
   // Le saviez-vous ? Un fait insolite d'un collègue, différent chaque jour et pour chacun.
   const facts = readOnly
     ? []
@@ -297,6 +305,18 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
                 </div>
               </div>
             ))}
+            {wednesday && (
+              <div className={`card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center ${wednesday.inDays === 0 ? "bday" : ""}`}>
+                <div className="absolute inset-x-0 top-0 h-14" style={{ background: "linear-gradient(120deg, #d4f3ee, #e6dcfb)" }} />
+                <div className="relative flex size-16 flex-col items-center justify-center rounded-full bg-white leading-none ring-4 ring-white" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>
+                  <span className="text-[10px] font-bold text-hibiscus uppercase">{wednesday.date.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}</span>
+                  <span className="display mt-0.5 text-2xl">{wednesday.date.getUTCDate()}</span>
+                </div>
+                <div className="mt-2 w-full truncate text-[13.5px] font-bold">Après-midi offerte</div>
+                <div className={`text-[12.5px] ${wednesday.inDays === 0 ? "font-semibold text-[#a85a0b]" : "text-muted"}`}>{wednesday.inDays === 0 ? "C'est cet après-midi ! 🌴" : wednesday.inDays === 1 ? "Demain après-midi 🌴" : `Dans ${wednesday.inDays} jours`}</div>
+                <div className="mt-2 w-full truncate rounded-lg border border-line px-2.5 py-1.5 text-[12px] text-muted">Dernier mercredi</div>
+              </div>
+            )}
             {feast && (
               <div className="card relative flex w-[190px] shrink-0 flex-col items-center overflow-hidden p-4 text-center">
                 <div className="absolute inset-x-0 top-0 h-14" style={{ background: "linear-gradient(120deg, #ffe7cc, #fff3d6)" }} />
