@@ -13,7 +13,7 @@ import { getFile, safeMimeType, validateFile } from "@/lib/files";
 import { addDays, countDays, formatDate, formatDays, formatRange, parseYmd, today, ymd } from "@/lib/rules";
 import { MAX_PHOTO_SIZE, TEAM_PAGE_URL, matchPortrait, parseTeamPage, sniffImage, type Candidate } from "@/lib/photos";
 import { FUN_FACTS } from "@/lib/fun";
-import { BLOOD_GROUPS } from "@/lib/profile";
+import { BLOOD_GROUPS, GENDERS } from "@/lib/profile";
 import { KUDO_KINDS } from "@/lib/kudos";
 import { weekOf } from "@/lib/guess";
 import { loadContext, SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
@@ -239,11 +239,13 @@ export async function saveProfile(form: FormData): Promise<Result> {
   if (personalEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(personalEmail)) return fail("E-mail personnel invalide.");
   const bloodGroup = text(form, "bloodGroup");
   if (bloodGroup && !BLOOD_GROUPS.includes(bloodGroup)) return fail("Groupe sanguin invalide.");
+  const gender = text(form, "gender");
+  if (gender && !GENDERS.includes(gender)) return fail("Genre invalide.");
   // Un champ chiffré devenu illisible (clé changée) s'affiche vide : on ne l'écrase pas par ce vide.
   const keep = (stored: string, value: string) => (stored.startsWith("enc:") && !unseal(stored) && !value ? stored : seal(value));
   await db.user.update({
     where: { id: actor.id },
-    data: { phone: keep(actor.phone, phone), address: keep(actor.address, text(form, "address").slice(0, 300)), birthDate, ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 200)])), emergencyName: keep(actor.emergencyName, text(form, "emergencyName").slice(0, 120)), emergencyPhone: keep(actor.emergencyPhone, emergencyPhone), personalEmail: keep(actor.personalEmail, personalEmail), bloodGroup: keep(actor.bloodGroup, bloodGroup) },
+    data: { phone: keep(actor.phone, phone), address: keep(actor.address, text(form, "address").slice(0, 300)), birthDate, ...Object.fromEntries(FUN_FACTS.map((f) => [f.key, text(form, f.key).slice(0, 200)])), emergencyName: keep(actor.emergencyName, text(form, "emergencyName").slice(0, 120)), emergencyPhone: keep(actor.emergencyPhone, emergencyPhone), personalEmail: keep(actor.personalEmail, personalEmail), bloodGroup: keep(actor.bloodGroup, bloodGroup), gender: keep(actor.gender, gender), nationality: keep(actor.nationality, text(form, "nationality").slice(0, 60)), idNumber: keep(actor.idNumber, text(form, "idNumber").slice(0, 40)), medicalNotes: keep(actor.medicalNotes, text(form, "medicalNotes").slice(0, 500)), emergencyOther: keep(actor.emergencyOther, text(form, "emergencyOther").slice(0, 160)) },
   });
   refresh();
   return { ok: true, message: "Profil enregistré." };

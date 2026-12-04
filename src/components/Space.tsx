@@ -10,7 +10,7 @@ import { canSeeDetails } from "@/lib/auth";
 import { FUN_FACTS, FUN_SELECT } from "@/lib/fun";
 import { valueOf } from "@/lib/kudos";
 import { photoOf } from "@/lib/photos";
-import { profileCompletion } from "@/lib/profile";
+import { profileCompletion, profileMissing } from "@/lib/profile";
 import { summaryFor } from "@/lib/balances";
 import { db } from "@/lib/db";
 import { dayMarks, dialogData } from "@/lib/queries";
@@ -420,7 +420,7 @@ export async function Space({ user, viewer, annee, basePath, part = "conges" }: 
               <span className="display shrink-0 text-xl whitespace-nowrap text-ink">{completion} %</span>
               <div className="text-[13px] leading-tight">
                 <b>Complète ton profil</b>
-                <span className="block text-muted">Téléphone, contact d'urgence, anniversaire</span>
+                <span className="block text-muted first-letter:uppercase">{profileMissing(user).slice(0, 3).join(", ")}{profileMissing(user).length > 3 ? "…" : ""}</span>
               </div>
             </Link>
           )}

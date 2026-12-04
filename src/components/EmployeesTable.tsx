@@ -18,9 +18,11 @@ export type EmployeeRow = {
   role: string;
   policy: string;
   contract: boolean;
+  profile: number;
+  profileMissing: string[];
   photo?: string | null;
 };
-type SortKey = "name" | "jobTitle" | "team" | "manager" | "start";
+type SortKey = "name" | "jobTitle" | "team" | "manager" | "start" | "profile";
 
 /** Ce qu'il reste à renseigner sur une fiche (hors personnes parties). */
 const missing = (r: EmployeeRow) =>
@@ -89,6 +91,7 @@ export function EmployeesTable({
               .includes(q)),
       )
       .sort((a, b) => {
+        if (sort.key === "profile") return (a.profile - b.profile) * sort.dir || a.name.localeCompare(b.name, "fr");
         const va = a[sort.key] || "￿";
         const vb = b[sort.key] || "￿";
         return (
@@ -192,6 +195,7 @@ export function EmployeesTable({
               {head("team", "Équipe")}
               {head("manager", "Manager")}
               {head("start", "Arrivée")}
+              {head("profile", "Profil")}
               <th className="th pr-5">Statut</th>
             </tr>
           </thead>
@@ -258,6 +262,18 @@ export function EmployeesTable({
                     </>
                   ) : (
                     <span className="badge-amber">À renseigner</span>
+                  )}
+                </td>
+                <td className="td whitespace-nowrap">
+                  {r.status === "parti" ? (
+                    <span className="text-muted">—</span>
+                  ) : (
+                    <span className="flex items-center gap-2" title={r.profileMissing.length ? `Il manque : ${r.profileMissing.join(", ")}` : "Profil complet"}>
+                      <span className="h-1.5 w-14 overflow-hidden rounded-full bg-line">
+                        <span className={`block h-full rounded-full ${r.profile === 100 ? "bg-emerald-500" : r.profile >= 50 ? "bg-amber-400" : "bg-rose-400"}`} style={{ width: `${r.profile}%` }} />
+                      </span>
+                      <span className="text-[12.5px] tabular-nums">{r.profile} %</span>
+                    </span>
                   )}
                 </td>
                 <td className="td pr-5">

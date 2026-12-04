@@ -9,7 +9,7 @@ import { isHR, requireUser } from "@/lib/auth";
 import { FUN_FACTS } from "@/lib/fun";
 import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
-import { BLOOD_GROUPS, profileCompletion } from "@/lib/profile";
+import { BLOOD_GROUPS, GENDERS, profileCompletion, profileMissing } from "@/lib/profile";
 import { formatDate, fullMonths, today as currentDay, ymd } from "@/lib/rules";
 import { loadContext } from "@/lib/settings";
 
@@ -84,6 +84,7 @@ export default async function ProfilePage() {
               </div>
               {completion === 100 ? "Profil complet" : `Profil complété à ${completion} %`}
             </div>
+            {completion < 100 && <p className="mt-1.5 text-[12.5px] text-white/70">Il manque : {profileMissing(user).join(", ")}.</p>}
           </div>
         </div>
       </section>
@@ -161,8 +162,31 @@ export default async function ProfilePage() {
               <input id="address" name="address" defaultValue={unseal(user.address)} className="input" autoComplete="street-address" />
             </div>
             <div>
+              <label className="label" htmlFor="gender">
+                Genre <span className="font-normal text-muted">(facultatif)</span>
+              </label>
+              <select id="gender" name="gender" defaultValue={unseal(user.gender)} className="input">
+                <option value="">Non renseigné</option>
+                {GENDERS.map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="nationality">
+                Nationalité
+              </label>
+              <input id="nationality" name="nationality" defaultValue={unseal(user.nationality)} className="input" placeholder="ex. Mauricienne" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="idNumber">
+                Numéro de carte d'identité ou de passeport
+              </label>
+              <input id="idNumber" name="idNumber" defaultValue={unseal(user.idNumber)} className="input" autoComplete="off" />
+            </div>
+            <div>
               <label className="label" htmlFor="personalEmail">
-                E-mail personnel <span className="font-normal text-muted">(facultatif)</span>
+                E-mail personnel
               </label>
               <input id="personalEmail" name="personalEmail" type="email" defaultValue={unseal(user.personalEmail)} className="input" placeholder="pour te joindre hors BMS" />
             </div>
@@ -194,6 +218,19 @@ export default async function ProfilePage() {
                 Son téléphone
               </label>
               <input id="emergencyPhone" name="emergencyPhone" type="tel" defaultValue={unseal(user.emergencyPhone)} className="input" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="emergencyOther">
+                Deuxième personne à prévenir <span className="font-normal text-muted">(nom, lien et téléphone)</span>
+              </label>
+              <input id="emergencyOther" name="emergencyOther" defaultValue={unseal(user.emergencyOther)} className="input" placeholder="ex. Paul, mon frère, 5 123 4567" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="medicalNotes">
+                Antécédents médicaux éventuels <span className="font-normal text-muted">(allergies, traitement… ou « Aucun »)</span>
+              </label>
+              <input id="medicalNotes" name="medicalNotes" defaultValue={unseal(user.medicalNotes)} className="input" autoComplete="off" />
+              <p className="mt-1 text-[12px] text-muted">Utile en cas d'urgence. Lu par la RH seulement, jamais par ton manager ni tes collègues.</p>
             </div>
             <div className="border-t border-line pt-4 sm:col-span-2">
               <h3 className="text-[15px] font-bold">Quelques faits insolites sur moi</h3>

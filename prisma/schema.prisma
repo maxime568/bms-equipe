@@ -105,6 +105,12 @@ model User {
   /// E-mail personnel et groupe sanguin : facultatifs, chiffrés, lus par le salarié et la RH seulement.
   personalEmail  String    @default("")
   bloodGroup     String    @default("")
+  /// Repris de Factorial : genre, nationalité, numéro d'identité, antécédents médicaux, deuxième contact d'urgence. Chiffrés.
+  gender         String    @default("")
+  nationality    String    @default("")
+  idNumber       String    @default("")
+  medicalNotes   String    @default("")
+  emergencyOther String    @default("")
   teamId     String?
   team       Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   managerId  String?

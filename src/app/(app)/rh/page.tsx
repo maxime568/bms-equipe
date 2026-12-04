@@ -9,6 +9,7 @@ import { Avatar, PageHeader, StatusBadge, Tabs, TypeChip, fr } from "@/component
 import { saveEmployee } from "@/app/actions";
 import { requireUser } from "@/lib/auth";
 import { isFinance } from "@/lib/expenses";
+import { profileCompletion, profileMissing } from "@/lib/profile";
 import { db } from "@/lib/db";
 import { mailLive, smtpConfigured } from "@/lib/email";
 import { hrRows } from "@/lib/hr";
@@ -347,6 +348,8 @@ async function EmployeesView() {
     role: p.role,
     policy: p.policy,
     contract: p._count.documents > 0,
+    profile: profileCompletion(p),
+    profileMissing: profileMissing(p),
     photo: photo(p.id),
   }));
 

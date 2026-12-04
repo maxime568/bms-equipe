@@ -383,6 +383,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             ["Adresse", unseal(person.address)],
             ["E-mail personnel", unseal(person.personalEmail)],
             ["Groupe sanguin", unseal(person.bloodGroup)],
+            ["Deuxième contact d'urgence", unseal(person.emergencyOther)],
+            ["Antécédents médicaux", unseal(person.medicalNotes)],
+            ["Genre", unseal(person.gender)],
+            ["Nationalité", unseal(person.nationality)],
+            ["Numéro d'identité", unseal(person.idNumber)],
             ["En cas d'urgence", [unseal(person.emergencyName), unseal(person.emergencyPhone)].filter(Boolean).join(" · ")],
           ].map(([label, value]) => (
             <div key={label}>
