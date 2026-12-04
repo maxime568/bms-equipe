@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     : [];
 
   return (
-    <main className="grid min-h-screen bg-white lg:grid-cols-[1.1fr_1fr]">
+    <main className="grid min-h-screen bg-white lg:grid-cols-[1.9fr_1fr]">
       <div className="relative flex min-h-[220px] flex-col justify-end overflow-hidden bg-[#2a1238] p-6 lg:min-h-screen lg:p-12">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/equipe-bms.webp" alt="L'équipe BMS International, bras levés sur les marches" className="absolute inset-0 size-full object-cover object-center" />
